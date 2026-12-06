@@ -110,13 +110,13 @@ function playLongPadTone(freq, duration, volume = 0.022, type = 'sine') {
 }
 
 export function startMenuMusic() {
-  if (musicMuted || sfxMuted || bgmPlaying) return;
+  if (musicMuted || bgmPlaying) return;
   const ctx = ensureContext();
   if (!ctx) return;
   bgmPlaying = true;
 
   const tick = () => {
-    if (!bgmPlaying || musicMuted || sfxMuted) {
+    if (!bgmPlaying || musicMuted) {
       bgmPlaying = false;
       return;
     }
@@ -124,15 +124,15 @@ export function startMenuMusic() {
     const noteIdx = bgmStep % 16;
     const note = FAIRY_ARPEGGIOS[barIdx][noteIdx];
 
-    // Arpa cristalina continua estilo File Select de Ocarina of Time
+    // Arpa cristalina continua
     playHarpPluck(note, noteIdx % 4 === 0 ? 0.048 : 0.036);
 
-    // Colchón suave de cuerdas / ocarina al inicio de cada compás
+    // Colchón suave de cuerdas al inicio de cada compás
     if (noteIdx === 0) {
       const chord = FAIRY_PADS[barIdx];
       chord.forEach((f, idx) => {
         setTimeout(() => {
-          if (bgmPlaying && !musicMuted && !sfxMuted) {
+          if (bgmPlaying && !musicMuted) {
             playLongPadTone(f, 3.6, 0.018, 'sine');
           }
         }, idx * 70);
@@ -161,7 +161,6 @@ export function isMusicMuted() {
 
 export function toggleMute() {
   sfxMuted = !sfxMuted;
-  if (sfxMuted) stopMenuMusic();
   return sfxMuted;
 }
 

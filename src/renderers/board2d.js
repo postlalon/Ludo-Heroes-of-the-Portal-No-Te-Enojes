@@ -1,10 +1,11 @@
 import { BOARD_MAP, COLOR_THEMES, ORIGINAL_ASSETS, getPawnCoords } from '../../shared/boardData.js';
 
 export class Board2DRenderer {
-  constructor(container, onPawnSelect, boardSkin = ORIGINAL_ASSETS.boardUrl) {
+  constructor(container, onPawnSelect, boardSkin = ORIGINAL_ASSETS.boardUrl, showPawnNumbers = false) {
     this.container = container;
     this.onPawnSelect = onPawnSelect;
     this.boardSkin = boardSkin; // URL de imagen (por defecto tablero original) o 'vector'
+    this.showPawnNumbers = Boolean(showPawnNumbers);
     this.root = null;
     this.vectorLayer = null;
     this.hintsLayer = null;
@@ -25,6 +26,13 @@ export class Board2DRenderer {
   delayPawnMove(pawnId, delayMs) {
     if (!pawnId || !(delayMs > 0)) return;
     this.delayedMoves.set(pawnId, delayMs);
+  }
+
+  setShowPawnNumbers(show) {
+    this.showPawnNumbers = Boolean(show);
+    if (this.root) {
+      this.root.classList.toggle('hide-pawn-numbers', !this.showPawnNumbers);
+    }
   }
 
   setBoardSkin(skin) {
@@ -143,6 +151,7 @@ export class Board2DRenderer {
     board.appendChild(this.pawnsLayer);
 
     this.container.appendChild(board);
+    this.root.classList.toggle('hide-pawn-numbers', !this.showPawnNumbers);
     this.applySkin();
   }
 

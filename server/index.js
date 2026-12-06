@@ -196,6 +196,12 @@ io.on('connection', (socket) => {
         pawnValue: 5,
         dominacionTarget: 11,
         playerAbilities: defaultAbilities,
+        playerModels: {
+          morado: { modelId: 'bunny', paintStyle: 'tint' },
+          azul: { modelId: 'fizh', paintStyle: 'tint' },
+          verde: { modelId: 'dino', paintStyle: 'tint' },
+          amarillo: { modelId: 'demon-alado', paintStyle: 'tint' },
+        },
       },
       gameState: null,
       npcTimer: null,
@@ -236,19 +242,41 @@ io.on('connection', (socket) => {
     } else if (role === 'controller' && room.roomMode === 'tv-shared') {
       room.controllers.set(socket.id, { socketId: socket.id, name, shared: true });
     } else {
-      // Asignar color libre si solicita o primer color libre
+      // Asignar asiento al unirse (funciona tanto en lobby como en partida ya empezada):
+      // 1. Color solicitado si está libre/desconectado/bot
+      // 2. Asiento libre humano
+      // 3. Asiento desconectado
+      // 4. Reemplazar un Bot (Autómata) para que el amigo pueda entrar a jugar de inmediato
       const desiredColor = payload.color;
       let assigned = null;
-      if (desiredColor && room.seats[desiredColor] && !room.seats[desiredColor].socketId) {
+      if (
+        desiredColor &&
+        room.seats[desiredColor] &&
+        (!room.seats[desiredColor].socketId || !room.seats[desiredColor].connected || room.seats[desiredColor].isNpc)
+      ) {
         assigned = desiredColor;
       } else {
-        assigned = room.config.playerColors.find((c) => !room.seats[c].socketId && !room.seats[c].isNpc) || null;
+        assigned =
+          room.config.playerColors.find((c) => !room.seats[c].socketId && !room.seats[c].isNpc) ||
+          room.config.playerColors.find((c) => !room.seats[c].connected && !room.seats[c].isNpc) ||
+          room.config.playerColors.find((c) => room.seats[c].isNpc) ||
+          null;
       }
       if (assigned) {
         room.seats[assigned].socketId = socket.id;
         room.seats[assigned].name = name;
         room.seats[assigned].connected = true;
         room.seats[assigned].isNpc = false;
+
+        // Sincronizar con la partida en curso si ya empezó
+        if (room.gameState) {
+          room.gameState.playerIsNpc[assigned] = false;
+          room.gameState.playerNames[assigned] = name;
+          if (getCurrentPlayerColor(room.gameState) === assigned && room.npcTimer) {
+            clearTimeout(room.npcTimer);
+            room.npcTimer = null;
+          }
+        }
       }
       if (role === 'controller') {
         room.controllers.set(socket.id, { socketId: socket.id, name, color: assigned, shared: false });
@@ -290,7 +318,8 @@ io.on('connection', (socket) => {
   socket.on('room:updateConfig', (newConfig = {}) => {
     const room = rooms.get(currentRoomCode);
     if (!room || room.status !== 'lobby') return;
-    if (socket.id !== room.hostSocketId && socket.id !== room.tvSocketId && !room.controllers.has(socket.id)) return;
+    const isSeated = Object.values(room.seats || {}).some((s) => s?.socketId === socket.id);
+    if (socket.id !== room.hostSocketId && socket.id !== room.tvSocketId && !room.controllers.has(socket.id) && !isSeated) return;
 
     if (newConfig.roomMode) room.roomMode = newConfig.roomMode;
     if (newConfig.numPlayers) {
@@ -307,6 +336,9 @@ io.on('connection', (socket) => {
     if (newConfig.dominacionTarget) room.config.dominacionTarget = Math.max(1, parseInt(newConfig.dominacionTarget, 10) || 11);
     if (newConfig.playerAbilities) {
       room.config.playerAbilities = { ...room.config.playerAbilities, ...newConfig.playerAbilities };
+    }
+    if (newConfig.playerModels) {
+      room.config.playerModels = { ...room.config.playerModels, ...newConfig.playerModels };
     }
     if (newConfig.npcToggle) {
       const { color, isNpc } = newConfig.npcToggle;

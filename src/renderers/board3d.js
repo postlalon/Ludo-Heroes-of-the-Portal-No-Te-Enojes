@@ -1,6 +1,49 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { BOARD_MAP, COLOR_THEMES, ORIGINAL_ASSETS, getPawnCoords } from '../../shared/boardData.js';
+import { MINIATURE_CATALOG } from '../../shared/modelsCatalog.js';
+
+const MINIATURE_MAP = new Map(MINIATURE_CATALOG.map((m) => [m.id, m]));
+
+// Baja los brazos de modelos en T-pose (como Imp) usando dirección en espacio mundo
+function relaxTposeArms(root) {
+  root.updateMatrixWorld(true);
+  const pairs = [
+    ['upperarm_l', 'lowerarm_l'],
+    ['upperarm_r', 'lowerarm_r'],
+  ];
+  const worldDown = new THREE.Vector3(0, -1, 0);
+  const p0 = new THREE.Vector3();
+  const p1 = new THREE.Vector3();
+  const qWorld = new THREE.Quaternion();
+  const qParent = new THREE.Quaternion();
+  const qDelta = new THREE.Quaternion();
+
+  for (const [upperName, lowerName] of pairs) {
+    const upper = root.getObjectByName(upperName);
+    const lower = root.getObjectByName(lowerName);
+    if (!upper || !lower || !upper.parent) continue;
+    upper.getWorldPosition(p0);
+    lower.getWorldPosition(p1);
+    const armDir = p1.sub(p0).normalize();
+    const axis = armDir.clone().cross(worldDown);
+    if (axis.lengthSq() < 1e-4) continue;
+    axis.normalize();
+    qDelta.setFromAxisAngle(axis, THREE.MathUtils.degToRad(58));
+    upper.getWorldQuaternion(qWorld);
+    upper.parent.getWorldQuaternion(qParent);
+    upper.quaternion.copy(qParent.invert().multiply(qDelta).multiply(qWorld));
+    upper.updateMatrixWorld(true);
+  }
+}
+const FACTION_PAINT = {
+  morado: { hex: 0x6b21a8, dark: 0x4c1d95, light: 0xc084fc },
+  azul: { hex: 0x1d4ed8, dark: 0x1e3a8a, light: 0x60a5fa },
+  verde: { hex: 0x047857, dark: 0x064e3b, light: 0x34d399 },
+  amarillo: { hex: 0xb45309, dark: 0x92400e, light: 0xfacc15 },
+};
 
 const BOARD_SIZE = 15;
 
@@ -138,6 +181,8 @@ export class Board3DRenderer {
 
     this.textureLoader = new THREE.TextureLoader();
     this.textureLoader.setCrossOrigin('anonymous');
+    this.gltfLoader = new GLTFLoader();
+    this.modelCache = new Map();
 
     this.pawnTextures = new Map();
     this.pawnMeshes = new Map();
@@ -267,19 +312,11 @@ export class Board3DRenderer {
     baseMesh.receiveShadow = true;
     this.scene.add(baseMesh);
 
-    // Marco dorado estilo grimorio + brillo dinámico del color del turno actual
+    // Marco dorado estilo grimorio / Héroes del Portal (original limpio)
     const frameMat = new THREE.MeshStandardMaterial({
       color: 0xd4af37,
-      emissive: 0xf1c40f,
-      emissiveIntensity: 0.25,
       roughness: 0.24,
-      metalness: 0.85,
-    });
-    this.frameMat = frameMat;
-    this.turnGlowMat = new THREE.MeshBasicMaterial({
-      color: 0xf7dc6f,
-      transparent: true,
-      opacity: 0.82,
+      metalness: 0.88,
     });
     const half = (BOARD_SIZE + 1.2) / 2;
     const borders = [
@@ -292,14 +329,6 @@ export class Board3DRenderer {
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), frameMat);
       m.position.set(x, y, z);
       this.scene.add(m);
-
-      // Tira de luz neón superior que brilla del color del turno
-      const strip = new THREE.Mesh(
-        new THREE.BoxGeometry(w > d ? w : 0.08, 0.06, d > w ? d : 0.08),
-        this.turnGlowMat
-      );
-      strip.position.set(x, 0.19, z);
-      this.scene.add(strip);
     }
 
     // Superficie superior para proyectar el tablero original o personalizado
@@ -763,19 +792,6 @@ export class Board3DRenderer {
     if (!state) return;
 
     this.movableIds = new Set(canInteract ? state.movablePawnIds || [] : []);
-
-    // Brillo del marco 3D del color del jugador en turno
-    const activeTurnColor = state.playerColors?.[state.currentPlayerIndex];
-    const activeTurnTheme = COLOR_THEMES[activeTurnColor] || COLOR_THEMES.amarillo;
-    if (this.frameMat) {
-      this.frameMat.emissive.setHex(activeTurnTheme.threeHex);
-    }
-    if (this.turnGlowMat) {
-      this.turnGlowMat.color.setHex(activeTurnTheme.threeLight);
-    }
-    if (this.turnRimLight) {
-      this.turnRimLight.color.setHex(activeTurnTheme.threeLight);
-    }
     const visiblePawns = state.pawns.filter((p) => !p.finished && p.state !== 'finished');
 
     const groups = new Map();
@@ -822,22 +838,32 @@ export class Board3DRenderer {
           mesh,
           topCapMat,
           color: pawn.color,
+          lastState: pawn.state,
           fromPos: targetPos.clone(),
           targetPos: targetPos.clone(),
           pathQueue: [],
+          isPortalWarp: false,
           moveDelay: 0,
           moveProgress: 1,
+          appliedModelKey: null,
+          miniatureSlot: null,
         };
         this.pawnMeshes.set(pawn.id, entry);
       } else {
         const queued = this.pendingPaths.get(pawn.id);
         const delaySec = this.delayedMoves.get(pawn.id) || 0;
         if (delaySec > 0) this.delayedMoves.delete(pawn.id);
+        const wasInPortal = entry.lastState === 'portal-nexus';
+        const nowInPortal = pawn.state === 'portal-nexus';
+        entry.lastState = pawn.state;
 
         if (queued && queued.steps.length > 1) {
           this.pendingPaths.delete(pawn.id);
           const waypoints = queued.steps.map((step, sIdx) => {
-            if (sIdx === queued.steps.length - 1) return targetPos.clone();
+            const isWarp = step.state === 'portal-nexus' || (sIdx === 0 && wasInPortal);
+            if (sIdx === queued.steps.length - 1) {
+              return { pos: targetPos.clone(), isPortalWarp: isWarp || nowInPortal };
+            }
             const sc = getPawnCoords({
               color: pawn.color,
               state: step.state,
@@ -845,11 +871,13 @@ export class Board3DRenderer {
               index: pawn.index,
             });
             const sw = percentToWorld(sc.x, sc.y);
-            return new THREE.Vector3(sw.x, 0.05, sw.z);
+            return { pos: new THREE.Vector3(sw.x, 0.05, sw.z), isPortalWarp: isWarp };
           });
+          const firstWp = waypoints.shift();
           entry.fromPos.copy(entry.mesh.position);
           entry.fromPos.y = 0.05;
-          entry.targetPos.copy(waypoints.shift());
+          entry.targetPos.copy(firstWp.pos);
+          entry.isPortalWarp = Boolean(firstWp.isPortalWarp);
           entry.pathQueue = waypoints;
           entry.moveDelay = 0;
           entry.moveProgress = 0;
@@ -857,6 +885,7 @@ export class Board3DRenderer {
           entry.fromPos.copy(entry.mesh.position);
           entry.fromPos.y = 0.05;
           entry.targetPos.copy(targetPos);
+          entry.isPortalWarp = Boolean(wasInPortal || nowInPortal);
           entry.pathQueue = [];
           entry.moveDelay = delaySec;
           entry.moveProgress = 0;
@@ -868,6 +897,12 @@ export class Board3DRenderer {
 
       const shield = entry.mesh.getObjectByName('shieldDome');
       if (shield) shield.visible = state.shieldedPawnId === pawn.id;
+
+      // Cargar/aplicar miniatura 3D del jugador si eligió un personaje
+      const mCfg = state.playerModels?.[pawn.color];
+      if (mCfg) {
+        this.ensurePawnMiniature(entry, pawn, mCfg);
+      }
     }
 
     for (const [id, entry] of this.pawnMeshes.entries()) {
@@ -893,37 +928,57 @@ export class Board3DRenderer {
         const hexColor = isCapture ? 0xef4444 : isGoal ? 0xf1c40f : isPortal ? 0x22d3ee : activeTheme.threeLight;
 
         const beaconGroup = new THREE.Group();
-        beaconGroup.position.set(pos.x, 0.06, pos.z);
+        beaconGroup.position.set(pos.x, 0.055, pos.z);
 
+        // Anillo exterior limpio sobre la casilla destino
         const ring = new THREE.Mesh(
-          new THREE.RingGeometry(0.32, 0.5, 28),
+          new THREE.RingGeometry(0.36, 0.48, 32),
           new THREE.MeshBasicMaterial({
             color: hexColor,
             side: THREE.DoubleSide,
             transparent: true,
-            opacity: 0.9,
+            opacity: 0.92,
+            depthWrite: false,
           })
         );
         ring.rotation.x = -Math.PI / 2;
         ring.userData.pawnId = hint.pawnId;
         beaconGroup.add(ring);
 
-        const beam = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.28, 0.4, isCapture ? 1.4 : 0.85, 20, 1, true),
+        // Disco interior suave de enfoque (sin rayo cilindro tipo OVNI)
+        const innerDisc = new THREE.Mesh(
+          new THREE.CircleGeometry(0.32, 28),
           new THREE.MeshBasicMaterial({
             color: hexColor,
-            transparent: true,
-            opacity: isCapture ? 0.34 : 0.2,
             side: THREE.DoubleSide,
+            transparent: true,
+            opacity: isCapture ? 0.28 : 0.18,
             depthWrite: false,
           })
         );
-        beam.position.y = isCapture ? 0.7 : 0.42;
-        beam.userData.pawnId = hint.pawnId;
-        beaconGroup.add(beam);
+        innerDisc.rotation.x = -Math.PI / 2;
+        innerDisc.position.y = -0.005;
+        beaconGroup.add(innerDisc);
+
+        // Cristal flotante RPG apuntando hacia la casilla destino
+        const crystalGeo = new THREE.OctahedronGeometry(isCapture ? 0.2 : 0.16, 0);
+        const crystal = new THREE.Mesh(
+          crystalGeo,
+          new THREE.MeshStandardMaterial({
+            color: hexColor,
+            emissive: hexColor,
+            emissiveIntensity: 0.65,
+            roughness: 0.18,
+            metalness: 0.45,
+          })
+        );
+        crystal.scale.set(0.85, 1.45, 0.85);
+        crystal.position.y = 0.68;
+        crystal.userData.pawnId = hint.pawnId;
+        beaconGroup.add(crystal);
 
         this.destMarkersGroup.add(beaconGroup);
-        this.destBeacons.push({ group: beaconGroup, ring, beam, isCapture });
+        this.destBeacons.push({ group: beaconGroup, ring, crystal, isCapture });
       });
     }
   }
@@ -941,15 +996,27 @@ export class Board3DRenderer {
   }
 
   bindEvents() {
+    this.resizeRaf = null;
     this.onResize = () => {
-      if (!this.container || !this.renderer) return;
-      const w = this.container.clientWidth || 720;
-      const h = this.container.clientHeight || 720;
-      this.camera.aspect = w / h;
-      this.camera.updateProjectionMatrix();
-      this.renderer.setSize(w, h);
+      if (this.resizeRaf) cancelAnimationFrame(this.resizeRaf);
+      this.resizeRaf = requestAnimationFrame(() => {
+        this.resizeRaf = null;
+        if (!this.container || !this.renderer) return;
+        const w = Math.max(120, this.container.clientWidth || 320);
+        const h = Math.max(120, this.container.clientHeight || 320);
+        this.camera.aspect = w / h;
+        this.camera.updateProjectionMatrix();
+        this.renderer.setSize(w, h, false);
+        this.renderer.domElement.style.width = '100%';
+        this.renderer.domElement.style.height = '100%';
+      });
     };
     window.addEventListener('resize', this.onResize);
+    window.addEventListener('orientationchange', this.onResize);
+    if (typeof ResizeObserver !== 'undefined' && this.container) {
+      this.resizeObserver = new ResizeObserver(() => this.onResize());
+      this.resizeObserver.observe(this.container);
+    }
 
     this.pointerDownPos = { x: 0, y: 0 };
     this.onPointerDown = (e) => {
@@ -1031,20 +1098,15 @@ export class Board3DRenderer {
         sys.points.geometry.attributes.position.needsUpdate = true;
       }
 
-      // Animar balizas de destino 3D
+      // Animar indicadores de destino 3D (anillo pulsante + cristal RPG flotante)
       this.destBeacons.forEach((b, i) => {
-        const s = 1 + Math.sin(t * (b.isCapture ? 6.5 : 4.0) + i) * 0.14;
+        const s = 1 + Math.sin(t * (b.isCapture ? 6.0 : 3.8) + i) * 0.11;
         b.ring.scale.set(s, s, 1);
-        b.beam.rotation.y = t * 1.6;
+        if (b.crystal) {
+          b.crystal.rotation.y = t * 2.4 + i;
+          b.crystal.position.y = 0.64 + Math.sin(t * 4.2 + i) * 0.14;
+        }
       });
-
-      // Pulso suave del marco del tablero del color del turno
-      if (this.turnGlowMat) {
-        this.turnGlowMat.opacity = 0.58 + Math.sin(t * 3.2) * 0.28;
-      }
-      if (this.frameMat) {
-        this.frameMat.emissiveIntensity = 0.22 + Math.sin(t * 3.2) * 0.14;
-      }
 
       // Animar fichas (salto casilla por casilla si tiene pathQueue)
       for (const [id, entry] of this.pawnMeshes.entries()) {
@@ -1058,19 +1120,60 @@ export class Board3DRenderer {
           entry.moveDelay = Math.max(0, entry.moveDelay - dt);
         } else if (entry.moveProgress < 1) {
           const isStepHop = entry.pathQueue && entry.pathQueue.length > 0;
-          const speed = isStepHop ? 6.4 : 4.2;
+          const speed = entry.isPortalWarp ? 1.85 : isStepHop ? 6.4 : 4.2;
           entry.moveProgress = Math.min(1, entry.moveProgress + dt * speed);
           const p = entry.moveProgress;
-          entry.mesh.position.lerpVectors(entry.fromPos, entry.targetPos, p);
-          entry.mesh.position.y = 0.05 + Math.sin(p * Math.PI) * (isStepHop ? 0.58 : 0.85);
-          if (entry.moveProgress >= 1 && entry.pathQueue && entry.pathQueue.length > 0) {
-            entry.fromPos.copy(entry.targetPos);
-            entry.targetPos.copy(entry.pathQueue.shift());
-            entry.moveProgress = 0;
+
+          if (entry.isPortalWarp) {
+            if (p < 0.5) {
+              // Fase 1: Engullido por el portal origen (gira, se encoge y se hunde)
+              const u = p * 2;
+              const s = Math.max(0.02, 1 - u * u);
+              entry.mesh.position.set(entry.fromPos.x, 0.05 - u * 0.28, entry.fromPos.z);
+              entry.mesh.scale.setScalar(s);
+              entry.mesh.rotation.y = u * Math.PI * 3.5;
+            } else {
+              // Fase 2: Emerge del portal destino (sale girando y recuperando tamaño)
+              const u = (p - 0.5) * 2;
+              const easeOut = 1 - Math.pow(1 - u, 2);
+              const s = Math.max(0.02, easeOut);
+              entry.mesh.position.set(entry.targetPos.x, -0.23 + easeOut * 0.28, entry.targetPos.z);
+              entry.mesh.scale.setScalar(s);
+              entry.mesh.rotation.y = (1 - easeOut) * Math.PI * 2.5;
+            }
+          } else {
+            entry.mesh.scale.setScalar(1);
+            entry.mesh.rotation.y = 0;
+            entry.mesh.position.lerpVectors(entry.fromPos, entry.targetPos, p);
+            entry.mesh.position.y = 0.05 + Math.sin(p * Math.PI) * (isStepHop ? 0.58 : 0.85);
+            if (entry.miniatureSlot) {
+              const dx = entry.targetPos.x - entry.fromPos.x;
+              const dz = entry.targetPos.z - entry.fromPos.z;
+              if (Math.hypot(dx, dz) > 0.05) {
+                entry.miniatureSlot.rotation.y = Math.atan2(dx, dz);
+              }
+            }
+          }
+
+          if (entry.moveProgress >= 1) {
+            entry.mesh.scale.setScalar(1);
+            entry.mesh.rotation.y = 0;
+            entry.isPortalWarp = false;
+            if (entry.pathQueue && entry.pathQueue.length > 0) {
+              const nextWp = entry.pathQueue.shift();
+              entry.fromPos.copy(entry.targetPos);
+              entry.targetPos.copy(nextWp.pos);
+              entry.isPortalWarp = Boolean(nextWp.isPortalWarp);
+              entry.moveProgress = 0;
+            }
           }
         } else if (isMovable) {
+          entry.mesh.scale.setScalar(1);
+          entry.mesh.rotation.y = 0;
           entry.mesh.position.y = 0.14 + Math.abs(Math.sin(t * 4.5)) * 0.22;
         } else {
+          entry.mesh.scale.setScalar(1);
+          entry.mesh.rotation.y = 0;
           entry.mesh.position.y = 0.05;
         }
       }
@@ -1108,9 +1211,195 @@ export class Board3DRenderer {
     }
   }
 
+  ensurePawnMiniature(entry, pawn, modelCfg) {
+    const modelId = (Array.isArray(modelCfg?.perPawn) && modelCfg.perPawn[pawn.index]) || modelCfg?.modelId || 'classic';
+    const meta = MINIATURE_MAP.get(modelId);
+    const allowedPaints = meta?.allowedPaints || ['miniature', 'metallic', 'tint'];
+    const rawPaint = modelCfg?.paintStyle || meta?.defaultPaint || 'miniature';
+    const paintStyle = allowedPaints.includes(rawPaint) ? rawPaint : allowedPaints[0];
+    const key = `${modelId}:${paintStyle}`;
+    if (entry.appliedModelKey === key) return;
+    entry.appliedModelKey = key;
+
+    if (entry.miniatureSlot) {
+      entry.mesh.remove(entry.miniatureSlot);
+      entry.miniatureSlot = null;
+    }
+
+    // Ocultar el aro giroscópico porque tanto las miniaturas como la nueva Reliquia Clásica tienen su propia corona 3D
+    const gyro = entry.mesh.getObjectByName('gyroRing');
+    if (gyro) gyro.visible = false;
+
+    if (modelId === 'classic') {
+      const col = FACTION_PAINT[pawn.color] || FACTION_PAINT.amarillo;
+      const slot = new THREE.Group();
+      const goldMat = new THREE.MeshStandardMaterial({
+        color: 0xf7dc6f,
+        emissive: 0x9a7b1c,
+        emissiveIntensity: 0.25,
+        roughness: 0.2,
+        metalness: 0.88,
+      });
+      const darkMat = new THREE.MeshStandardMaterial({
+        color: 0x111827,
+        roughness: 0.3,
+        metalness: 0.72,
+      });
+      const gemMat = new THREE.MeshStandardMaterial({
+        color: col.light,
+        emissive: col.hex,
+        emissiveIntensity: 0.68,
+        roughness: 0.12,
+        metalness: 0.25,
+      });
+
+      const tier1 = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.32, 0.11, 8), darkMat);
+      tier1.position.y = 0.055;
+      slot.add(tier1);
+
+      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.026, 10, 24), goldMat);
+      collar.rotation.x = Math.PI / 2;
+      collar.position.y = 0.12;
+      slot.add(collar);
+
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 2 + Math.PI / 4;
+        const prong = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.32, 6), goldMat);
+        prong.position.set(Math.cos(a) * 0.2, 0.26, Math.sin(a) * 0.2);
+        prong.rotation.z = -Math.cos(a) * 0.38;
+        prong.rotation.x = Math.sin(a) * 0.38;
+        slot.add(prong);
+      }
+
+      const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), gemMat);
+      crystal.scale.set(0.82, 1.55, 0.82);
+      crystal.position.y = 0.54;
+      slot.add(crystal);
+
+      const halo1 = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.017, 10, 32), goldMat);
+      halo1.position.y = 0.54;
+      halo1.rotation.set(Math.PI / 3, 0.3, 0);
+      slot.add(halo1);
+
+      slot.traverse((o) => {
+        o.userData.pawnId = pawn.id;
+        if (o.isMesh) {
+          o.castShadow = true;
+          o.receiveShadow = true;
+        }
+      });
+      slot.position.y = 0.27;
+      entry.mesh.add(slot);
+      entry.miniatureSlot = slot;
+      return;
+    }
+
+    if (!meta) return;
+
+    const mountClone = (templateScene) => {
+      if (entry.appliedModelKey !== key) return;
+      const clone = SkeletonUtils.clone(templateScene);
+      if (meta.relaxArms) relaxTposeArms(clone);
+      clone.updateMatrixWorld(true);
+      const slot = new THREE.Group();
+
+      // Normalizar tamaño sobre el pedestal (altura ~0.96 en tablero 15x15)
+      const box = new THREE.Box3().setFromObject(clone);
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
+      const maxDim = Math.max(size.x, size.y, size.z) || 1;
+      const targetH = 0.96 * (meta.scale || 1);
+      const normScale = targetH / maxDim;
+
+      const inner = new THREE.Group();
+      clone.position.set(-center.x, -box.min.y, -center.z);
+      inner.add(clone);
+      inner.scale.setScalar(normScale);
+      if (!meta.baked && meta.rotY) {
+        inner.rotation.y = (meta.rotY * Math.PI) / 180;
+      }
+      if (meta.offsetX || meta.offsetY || meta.offsetZ) {
+        // Escalar los offsets del visor (base 1.55) al pedestal del tablero (base 0.96)
+        const k = 0.62;
+        inner.position.set((meta.offsetX || 0) * k, (meta.offsetY || 0) * k, (meta.offsetZ || 0) * k);
+      }
+
+      // Pintar con el acabado elegido (Resina, Metal Oscuro, Tinte Fuerte u Original)
+      const col = FACTION_PAINT[pawn.color] || FACTION_PAINT.amarillo;
+      inner.traverse((obj) => {
+        obj.userData.pawnId = pawn.id;
+        if (!obj.isMesh) return;
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+
+        if (paintStyle === 'original') return;
+        if (paintStyle === 'metallic') {
+          obj.material = new THREE.MeshStandardMaterial({
+            color: col.dark,
+            emissive: col.hex,
+            emissiveIntensity: 0.18,
+            roughness: 0.26,
+            metalness: 0.78,
+          });
+        } else if (paintStyle === 'miniature') {
+          obj.material = new THREE.MeshStandardMaterial({
+            color: col.hex,
+            emissive: col.dark,
+            emissiveIntensity: 0.14,
+            roughness: 0.36,
+            metalness: 0.32,
+          });
+        } else if (paintStyle === 'tint') {
+          const tintOne = (m) => {
+            const c = m.clone();
+            if (c.color) c.color.lerp(new THREE.Color(col.hex), 0.72);
+            if (c.emissive) {
+              c.emissive.setHex(col.dark);
+              c.emissiveIntensity = 0.2;
+            }
+            return c;
+          };
+          obj.material = Array.isArray(obj.material) ? obj.material.map(tintOne) : tintOne(obj.material);
+        }
+      });
+
+      slot.add(inner);
+      slot.position.y = 0.27;
+      slot.userData.pawnId = pawn.id;
+      entry.mesh.add(slot);
+      entry.miniatureSlot = slot;
+    };
+
+    const cached = this.modelCache.get(meta.file);
+    if (cached && cached.scene) {
+      mountClone(cached.scene);
+    } else if (cached && cached.promise) {
+      cached.promise.then((sc) => sc && mountClone(sc));
+    } else {
+      const promise = this.gltfLoader
+        .loadAsync(meta.file)
+        .then((gltf) => {
+          this.modelCache.set(meta.file, { scene: gltf.scene });
+          return gltf.scene;
+        })
+        .catch((err) => {
+          console.warn('Error cargando miniatura 3D:', meta.file, err);
+          this.modelCache.delete(meta.file);
+          return null;
+        });
+      this.modelCache.set(meta.file, { promise });
+      promise.then((sc) => sc && mountClone(sc));
+    }
+  }
+
   destroy() {
     this.pause();
+    if (this.resizeRaf) cancelAnimationFrame(this.resizeRaf);
     window.removeEventListener('resize', this.onResize);
+    window.removeEventListener('orientationchange', this.onResize);
+    this.resizeObserver?.disconnect();
     this.renderer.domElement.removeEventListener('pointerdown', this.onPointerDown);
     this.renderer.domElement.removeEventListener('pointerup', this.onPointerUp);
     this.controls.dispose();

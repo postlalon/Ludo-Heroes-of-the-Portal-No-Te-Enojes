@@ -47,9 +47,9 @@ const DICT = {
     usesLabel: 'Usos:',
     beginMatch: 'Comenzar Invocación',
     startMatch: 'Iniciar Partida',
-    board: '🎨 Tablero',
-    view3d: '🧊 Vista 3D',
-    view2d: '🗺️ Vista 2D',
+    board: 'Tablero',
+    view3d: '3D',
+    view2d: '2D',
     rules: 'Reglas',
     rollDice: 'Tirar Dado',
     currentTurn: 'Turno Actual',
@@ -61,8 +61,9 @@ const DICT = {
     boardBuilder: 'Taller de Tableros',
     boardBuilderSub: 'Ensambla tu propio tablero por partes',
     defaultView: 'Vista predeterminada al iniciar',
-    menuMusic: 'Música del menú (estilo Ocarina)',
-    menuMusicSub: 'Melodía tranquila de arpa estilo Ocarina of Time',
+    menuMusic: 'Música del menú',
+    menuMusicSub: 'Melodía ambiental de arpa en el menú',
+    viewOnGithub: 'Ver en GitHub',
     sfxAudio: 'Efectos de sonido RPG',
     sfxAudioSub: 'Dados, capturas, portales, subida de nivel y fanfarria',
     shakeToRoll: 'Agitar teléfono para tirar',
@@ -87,6 +88,8 @@ const DICT = {
     tvSharedActive: '📱 Teléfono compartido + control en TV activo',
     tvIndActive: '📱 Teléfonos individuales + control en TV activo',
     skinCustom: 'Personalizado (Imagen cargada)',
+    pawnNumbers: 'Números en fichas (2D)',
+    pawnNumbersSub: 'Muestra el número encima de cada ficha en modo 2D',
     rulesGrimoire: 'Grimorio de Reglas',
     rulesGrimoireSub: 'Consulta todas las reglas, portales y modos',
     closeGrimoire: 'Cerrar Grimorio',
@@ -187,9 +190,9 @@ const DICT = {
     usesLabel: 'Uses:',
     beginMatch: 'Begin Summoning',
     startMatch: 'Start Match',
-    board: '🎨 Board',
-    view3d: '🧊 3D View',
-    view2d: '🗺️ 2D View',
+    board: 'Board',
+    view3d: '3D',
+    view2d: '2D',
     rules: 'Rules',
     rollDice: 'Roll Dice',
     currentTurn: 'Current Turn',
@@ -201,8 +204,9 @@ const DICT = {
     boardBuilder: 'Board Builder Workshop',
     boardBuilderSub: 'Assemble your own custom board piece by piece',
     defaultView: 'Default view on start',
-    menuMusic: 'Menu music (Ocarina style)',
-    menuMusicSub: 'Calm harp arpeggio inspired by Ocarina of Time',
+    menuMusic: 'Menu music',
+    menuMusicSub: 'Ambient harp melody in the menu',
+    viewOnGithub: 'View on GitHub',
     sfxAudio: 'RPG sound effects',
     sfxAudioSub: 'Dice, captures, portals, level-ups & victory fanfare',
     shakeToRoll: 'Shake phone to roll',
@@ -227,6 +231,8 @@ const DICT = {
     tvSharedActive: '📱 Shared phone + TV controls active',
     tvIndActive: '📱 Individual phones + TV controls active',
     skinCustom: 'Custom (Uploaded image)',
+    pawnNumbers: 'Pawn numbers (2D)',
+    pawnNumbersSub: 'Show the number badge on top of each pawn in 2D mode',
     rulesGrimoire: 'Rules Grimoire',
     rulesGrimoireSub: 'Read all rules, portals, and game modes',
     closeGrimoire: 'Close Grimoire',
@@ -763,33 +769,95 @@ export function t(key) {
   return DICT.es[key] || key;
 }
 
-export function getRulesBodyHTML(abilitiesRows) {
-  if (currentLang === 'es') {
+export function getRulesBodyHTML(abilitiesRows, activeState = null) {
+  const isEs = currentLang === 'es';
+  const m = activeState?.modes || null;
+  const showEpic = !m || m.epic;
+  const showCodicia = !m || m.codicia;
+  const showDom = !m || m.dominacion;
+  const showProg = !m || m.progreso;
+  const domTarget = activeState?.dominacionTarget || 11;
+  const pawnVal = activeState?.pawnValue || 5;
+
+  const activeNames = m
+    ? [
+        m.epic ? (isEs ? '⚔️ Épico' : '⚔️ Epic') : null,
+        m.codicia ? (isEs ? `💰 Codicia ($${pawnVal})` : `💰 Greed ($${pawnVal})`) : null,
+        m.dominacion ? (isEs ? `🔥 Dominación (${domTarget})` : `🔥 Domination (${domTarget})`) : null,
+        m.progreso ? (isEs ? '📈 Progreso' : '📈 Progress') : null,
+      ].filter(Boolean)
+    : [];
+
+  const activeBanner = m
+    ? `<div style="padding:10px 12px;border-radius:12px;background:rgba(241,196,15,0.1);border:1px solid rgba(241,196,15,0.35);margin-bottom:4px;">
+        <div style="font-size:0.75rem;text-transform:uppercase;letter-spacing:0.08em;color:var(--brand-gold-light);font-weight:700;margin-bottom:6px;">
+          ${isEs ? 'Modos activos en esta partida' : 'Active modes in this match'}
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;">
+          ${
+            activeNames.length
+              ? activeNames.map((n) => `<span class="tag-badge">${n}</span>`).join('')
+              : `<span class="tag-badge">${isEs ? '🎲 Clásico' : '🎲 Classic'}</span>`
+          }
+        </div>
+        ${
+          activeNames.length > 1
+            ? `<p style="font-size:0.8rem;margin-top:6px;color:var(--label-secondary);">
+                ${
+                  isEs
+                    ? `<strong>Combinación activa:</strong> todas las reglas de ${activeNames.join(' + ')} aplican simultáneamente en esta partida.`
+                    : `<strong>Active combination:</strong> all rules from ${activeNames.join(' + ')} apply simultaneously in this match.`
+                }
+              </p>`
+            : ''
+        }
+      </div>`
+    : '';
+
+  if (isEs) {
+    const modeItems = [
+      showEpic
+        ? `<li><strong>⚔️ Épico:</strong> cada jugador elige una de las 6 habilidades D&D (con usos personalizables):<br/><ul style="padding-left:16px;margin-top:4px;">${abilitiesRows}</ul></li>`
+        : '',
+      showCodicia
+        ? `<li><strong>💰 Codicia:</strong> cada captura suma <code>+$${pawnVal}</code> al atacante y resta <code>-$${pawnVal}</code> a la víctima. Al ganar, el <em>Banquete del Ganador</em> captura todas las fichas enemigas activas en el tablero.</li>`
+        : '',
+      showDom
+        ? `<li><strong>🔥 Dominación:</strong> gana instantáneamente quien alcance <strong>${domTarget} capturas</strong>${!m ? ' (o la meta personalizada de 1 a 50)' : ''}.</li>`
+        : '',
+      showProg
+        ? `<li><strong>📈 Progreso (Dinámico):</strong> depende de tu <strong>ficha líder activa en el tablero</strong>: <strong>Nv.1 (≥25%)</strong> sacar con 5 • <strong>Nv.2 (≥50%)</strong> Escudo Arcano • <strong>Nv.3 (≥75%)</strong> sin rebote. Si te la comen o corona la meta, se recalcula.</li>`
+        : '',
+    ]
+      .filter(Boolean)
+      .join('');
+
     return `
+      ${activeBanner}
       <div>
-        <h4 class="font-display" style="color:var(--label-primary);margin-bottom:4px;">1. Objetivo e Inicio</h4>
-        <p>Sé el primer invocador en llevar todas tus fichas desde tu base hasta la <strong>Meta Final</strong> en el centro del tablero (o alcanza la meta de capturas en Modo Dominación). El orden de inicio se sortea automáticamente.</p>
+        <h4 class="font-display" style="color:var(--label-primary);margin-bottom:4px;">1. Objetivo y Condición de Victoria</h4>
+        <p>Sé el primer invocador en llevar todas tus fichas desde tu base hasta la <strong>Meta Final</strong> en el centro del tablero${showDom ? ` (o alcanza <strong>${domTarget} capturas</strong> en Modo Dominación)` : ''}. El orden de inicio se sortea automáticamente.</p>
       </div>
       <div>
-        <h4 class="font-display" style="color:var(--label-primary);margin-bottom:4px;">2. Movimiento, Turnos Extra y Penalización</h4>
+        <h4 class="font-display" style="color:var(--label-primary);margin-bottom:4px;">2. Salida, Turnos Extra y Barricadas</h4>
         <ul style="padding-left:18px;display:flex;flex-direction:column;gap:4px;">
-          <li><strong>Invocar desde Base:</strong> necesitas sacar <strong>1 o 6</strong> (también <strong>3</strong> con <em>Invocador Maestro</em> o <strong>5</strong> con <em>Progreso Nv.1</em>).</li>
+          <li><strong>Salir de Base:</strong> necesitas sacar <strong>1 o 6</strong>${showEpic ? ' (también <strong>3</strong> con <em>Invocador Maestro</em>)' : ''}${showProg ? ' (o <strong>5</strong> con <em>Progreso Nv.1</em>)' : ''}.</li>
           <li><strong>Turno Extra:</strong> obtienes un turno extra al sacar <strong>6</strong> o al <strong>capturar</strong> una ficha enemiga.</li>
           <li><strong>Penalización Triple 6:</strong> si sacas tres 6 seguidos, tu última ficha movida regresa a la base y vuelves a tirar.</li>
-          <li><strong>Barricadas:</strong> 3 fichas en una misma casilla forman una barricada infranqueable.</li>
+          <li><strong>Barricada (3 fichas tapan):</strong> 3 fichas en una misma casilla forman una barricada infranqueable que bloquea el paso.</li>
         </ul>
       </div>
       <div>
         <h4 class="font-display" style="color:var(--label-primary);margin-bottom:4px;">3. Capturas y Casillas Seguras</h4>
         <ul style="padding-left:18px;display:flex;flex-direction:column;gap:4px;">
-          <li>Si caes en una casilla ocupada por <strong>1 ficha enemiga</strong>, la comes y regresa a su base (ganas turno extra).</li>
-          <li><strong>Casillas Seguras:</strong> no puedes capturar enemigos que estén en su <em>casilla de inicio (★)</em> o en su <em>casilla de entrada a la meta (◆)</em>.</li>
+          <li>Si caes en una casilla ocupada por <strong>1 ficha enemiga</strong> (o sacas una ficha de base sobre un enemigo en tu salida), la comes y regresa a su base (+1 turno extra).</li>
+          <li><strong>Casillas Seguras:</strong> no puedes capturar enemigos que estén en su propia <em>casilla de inicio (★)</em> o en su <em>casilla de entrada a la meta (◆)</em>.</li>
         </ul>
       </div>
       <div>
         <h4 class="font-display" style="color:var(--label-primary);margin-bottom:4px;">4. Portales y el Nexo Central</h4>
         <ul style="padding-left:18px;display:flex;flex-direction:column;gap:4px;">
-          <li>Para entrar a un portal necesitas estar sobre él y sacar <strong>1 o 6</strong> (o usar <em>El Loco de los Portales</em>).</li>
+          <li>Para entrar a un portal necesitas estar sobre él y sacar <strong>1 o 6</strong>${showEpic ? ' (o usar <em>El Loco de los Portales</em>)' : ''}.</li>
           <li>Tu ficha viaja al <strong>Nexo Central</strong> (máximo 3 fichas; si hay 1 enemigo dentro, puedes comerlo).</li>
           <li>En un turno posterior, con <strong>1 o 6</strong>, sales por el <strong>portal vinculado</strong> al otro lado del tablero.</li>
         </ul>
@@ -799,45 +867,60 @@ export function getRulesBodyHTML(abilitiesRows) {
         <p>Al llegar o pasar por tu casilla de entrada (◆) puedes elegir entrar a tu camino final de 5 casillas o seguir dando la vuelta. Debes llegar con el <strong>número exacto</strong>; si te pasas, <strong>rebotas</strong>.</p>
       </div>
       <div>
-        <h4 class="font-display" style="color:var(--label-primary);margin-bottom:4px;">6. Modos de Juego Combinables</h4>
-        <ul style="padding-left:18px;display:flex;flex-direction:column;gap:5px;">
-          <li><strong>⚔️ Épico:</strong> cada jugador elige una de las 6 habilidades D&D (con cantidad de usos personalizable):<br/>
-            <ul style="padding-left:16px;margin-top:4px;">${abilitiesRows}</ul>
-          </li>
-          <li><strong>💰 Codicia:</strong> cada captura suma <code>+$valor</code> al atacante y resta <code>-$valor</code> a la víctima. Al ganar, el <em>Banquete del Ganador</em> captura todas las fichas enemigas activas en el tablero.</li>
-          <li><strong>🔥 Dominación:</strong> gana instantáneamente quien alcance <strong>11 capturas</strong> o la <strong>meta personalizada</strong> elegida (de 1 a 50).</li>
-          <li><strong>📈 Progreso (Dinámico):</strong> depende de tu <strong>ficha líder activa en el tablero</strong>: <strong>Nv.1 (≥25%)</strong> sacar con 5 • <strong>Nv.2 (≥50%)</strong> Escudo Arcano • <strong>Nv.3 (≥75%)</strong> sin rebote. Si te la comen o corona la meta, se recalcula.</li>
-        </ul>
+        <h4 class="font-display" style="color:var(--label-primary);margin-bottom:4px;">6. ${m ? 'Modos Activos en esta Partida' : 'Modos de Juego Combinables'}</h4>
+        ${
+          modeItems
+            ? `<ul style="padding-left:18px;display:flex;flex-direction:column;gap:5px;">${modeItems}</ul>`
+            : `<p>Partida en <strong>Modo Clásico</strong>: aplican únicamente las reglas generales y los portales dimensionales.</p>`
+        }
       </div>
     `;
   }
 
-  // English & international version (clear, complete rules for non-Spanish languages)
+  // English & international version
+  const modeItemsEn = [
+    showEpic
+      ? `<li><strong>⚔️ Epic:</strong> each player picks 1 of 6 D&D-inspired abilities (with customizable charge counts):<br/><ul style="padding-left:16px;margin-top:4px;">${abilitiesRows}</ul></li>`
+      : '',
+    showCodicia
+      ? `<li><strong>💰 Greed:</strong> each capture adds <code>+$${pawnVal}</code> to the attacker and subtracts <code>-$${pawnVal}</code> from the victim. On victory, <em>Winner's Feast</em> captures all active enemy pawns on the board.</li>`
+      : '',
+    showDom
+      ? `<li><strong>🔥 Domination:</strong> first player to reach <strong>${domTarget} captures</strong>${!m ? ' (or your custom target 1–50)' : ''} wins immediately.</li>`
+      : '',
+    showProg
+      ? `<li><strong>📈 Progress (Dynamic):</strong> based on your <strong>leading active pawn on the board</strong>: <strong>Lv.1 (≥25%)</strong> summon on 5 • <strong>Lv.2 (≥50%)</strong> Arcane Shield • <strong>Lv.3 (≥75%)</strong> no bounce at goal. Recalculates if captured or finished.</li>`
+      : '',
+  ]
+    .filter(Boolean)
+    .join('');
+
   return `
+    ${activeBanner}
     <div>
-      <h4 class="font-display" style="color:var(--label-primary);margin-bottom:4px;">1. Goal & Start</h4>
-      <p>Be the first summoner to bring all of your pawns from your base into the <strong>Final Goal</strong> at the center of the board (or reach the capture target in Domination Mode). Turn order is randomized automatically.</p>
+      <h4 class="font-display" style="color:var(--label-primary);margin-bottom:4px;">1. Goal & Win Condition</h4>
+      <p>Be the first summoner to bring all of your pawns from your base into the <strong>Final Goal</strong> at the center of the board${showDom ? ` (or reach <strong>${domTarget} captures</strong> in Domination Mode)` : ''}. Turn order is randomized automatically.</p>
     </div>
     <div>
-      <h4 class="font-display" style="color:var(--label-primary);margin-bottom:4px;">2. Movement, Extra Turns & Penalty</h4>
+      <h4 class="font-display" style="color:var(--label-primary);margin-bottom:4px;">2. Summoning, Extra Turns & Barricades</h4>
       <ul style="padding-left:18px;display:flex;flex-direction:column;gap:4px;">
-        <li><strong>Summon from Base:</strong> roll a <strong>1 or 6</strong> (also <strong>3</strong> with <em>Master Summoner</em> or <strong>5</strong> with <em>Progress Lv.1</em>).</li>
+        <li><strong>Leave Base:</strong> roll a <strong>1 or 6</strong>${showEpic ? ' (also <strong>3</strong> with <em>Master Summoner</em>)' : ''}${showProg ? ' (or <strong>5</strong> with <em>Progress Lv.1</em>)' : ''}.</li>
         <li><strong>Extra Turn:</strong> earned when rolling a <strong>6</strong> or <strong>capturing</strong> an enemy pawn.</li>
         <li><strong>Triple-6 Penalty:</strong> rolling three 6s in a row sends your last moved pawn back to base and grants a new roll.</li>
-        <li><strong>Barricades:</strong> 3 pawns on the same square form an impassable barricade.</li>
+        <li><strong>Barricade (3 pawns block):</strong> 3 pawns on the same square form an impassable barricade.</li>
       </ul>
     </div>
     <div>
       <h4 class="font-display" style="color:var(--label-primary);margin-bottom:4px;">3. Captures & Safe Squares</h4>
       <ul style="padding-left:18px;display:flex;flex-direction:column;gap:4px;">
-        <li>Landing on a square occupied by <strong>1 enemy pawn</strong> captures it and sends it back to base (+1 extra turn).</li>
+        <li>Landing on a square occupied by <strong>1 enemy pawn</strong> (or summoning onto an enemy on your start square) captures it (+1 extra turn).</li>
         <li><strong>Safe Squares:</strong> enemies cannot be captured on their own <em>Start square (★)</em> or <em>Goal Entry square (◆)</em>.</li>
       </ul>
     </div>
     <div>
       <h4 class="font-display" style="color:var(--label-primary);margin-bottom:4px;">4. Dimensional Portals & Central Nexus</h4>
       <ul style="padding-left:18px;display:flex;flex-direction:column;gap:4px;">
-        <li>Stand on a portal and roll a <strong>1 or 6</strong> (or use <em>Portal Madman</em>) to enter the <strong>Central Nexus</strong>.</li>
+        <li>Stand on a portal and roll a <strong>1 or 6</strong>${showEpic ? ' (or use <em>Portal Madman</em>)' : ''} to enter the <strong>Central Nexus</strong>.</li>
         <li>The Nexus holds up to 3 pawns; if 1 enemy is inside, you can capture them.</li>
         <li>On a later turn, roll <strong>1 or 6</strong> to exit through the <strong>linked portal</strong> across the board.</li>
       </ul>
@@ -847,15 +930,12 @@ export function getRulesBodyHTML(abilitiesRows) {
       <p>When landing on or passing your entry square (◆), you may choose to enter your 5-square home stretch or keep circling the board. You need an <strong>exact roll</strong> to finish; overshooting causes a <strong>bounce</strong>.</p>
     </div>
     <div>
-      <h4 class="font-display" style="color:var(--label-primary);margin-bottom:4px;">6. Combinable Game Modes</h4>
-      <ul style="padding-left:18px;display:flex;flex-direction:column;gap:5px;">
-        <li><strong>⚔️ Epic:</strong> each player picks 1 of 6 D&D-inspired abilities (with customizable charge counts):<br/>
-          <ul style="padding-left:16px;margin-top:4px;">${abilitiesRows}</ul>
-        </li>
-        <li><strong>💰 Greed:</strong> each capture adds <code>+$value</code> to the attacker and subtracts <code>-$value</code> from the victim. On victory, <em>Winner's Feast</em> captures all active enemy pawns on the board.</li>
-        <li><strong>🔥 Domination:</strong> first player to reach <strong>11 captures</strong> — or your custom target (1 to 50) — wins immediately.</li>
-        <li><strong>📈 Progress (Dynamic):</strong> based on your <strong>leading active pawn on the board</strong>: <strong>Lv.1 (≥25%)</strong> summon on 5 • <strong>Lv.2 (≥50%)</strong> Arcane Shield • <strong>Lv.3 (≥75%)</strong> no bounce at goal. Recalculates if captured or finished.</li>
-      </ul>
+      <h4 class="font-display" style="color:var(--label-primary);margin-bottom:4px;">6. ${m ? 'Active Modes in this Match' : 'Combinable Game Modes'}</h4>
+      ${
+        modeItemsEn
+          ? `<ul style="padding-left:18px;display:flex;flex-direction:column;gap:5px;">${modeItemsEn}</ul>`
+          : `<p><strong>Classic Mode</strong>: only core rules and dimensional portals apply.</p>`
+      }
     </div>
   `;
 }

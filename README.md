@@ -4,16 +4,18 @@
 
 <br/>
 
-# ✦ Héroes del Portal - No Te Enojes ✦
-### *Ludo — Heroes of the Portal (Parcheesi & D&D Edition)*
+# ✦ Héroes del Portal - No Te Enojes (v2.1) ✦
+### *Ludo — Heroes of the Portal (Parcheesi, 3D Miniatures & D&D Edition)*
 
-**El clásico No Te Enojes y Parchís reinventado para la era moderna: Tablero 2D ↔ 3D, Multijugador Online, Modo TV con Vara Mágica y Taller de Tableros Personalizados.**
+**El clásico No Te Enojes y Parchís reinventado para la era moderna: 35+ Personajes 3D personalizables por ficha, Tablero 2D ↔ 3D, Multijugador Online, Modo TV con Vara Mágica y Taller de Tableros Personalizados.**
 
-*Classic Ludo & Parcheesi reimagined: D&D-inspired game modes, Instant 2D ↔ 3D (Three.js), Online Multiplayer, TV Mode with Magic Wand (Gyroscope) & Touch Scepter, Custom Board Builder & Installable PWA.*
+*Classic Ludo & Parcheesi reimagined: 35+ customizable 3D miniatures per pawn, D&D-inspired game modes, Instant 2D ↔ 3D (Three.js), Online Multiplayer, TV Mode with Magic Wand (Gyroscope) & Touch Scepter, Custom Board Builder & Installable PWA.*
 
 <p>
   <a href="https://heroesdelportal.netlify.app"><img src="https://img.shields.io/badge/🎮_Jugar_Ahora-Netlify_Live-00C7B7?style=for-the-badge" alt="Jugar Ahora" /></a>
   <a href="https://heroes-del-portal-2.onrender.com"><img src="https://img.shields.io/badge/⚡_Servidor_Realtime-Render-46E3B7?style=for-the-badge" alt="Servidor Render" /></a>
+  <img src="https://img.shields.io/badge/Versión-v2.1.0-D4AF37?style=for-the-badge" alt="v2.1.0" />
+  <img src="https://img.shields.io/badge/Miniaturas_3D-35+_Héroes-8B5CF6?style=for-the-badge" alt="35+ Miniaturas 3D" />
   <img src="https://img.shields.io/badge/3D_Engine-Three.js-000000?style=for-the-badge&logo=threedotjs" alt="Three.js" />
   <img src="https://img.shields.io/badge/Multiplayer-Socket.IO-010101?style=for-the-badge&logo=socketdotio" alt="Socket.IO" />
   <img src="https://img.shields.io/badge/Idiomas-10_Languages-F1C40F?style=for-the-badge" alt="10 Idiomas" />
@@ -27,6 +29,32 @@
 ## 🔥 ¿Por qué jugar Héroes del Portal?
 
 Olvídate de los tableros aburridos y estáticos. **Héroes del Portal - No Te Enojes** transforma las noches de juegos con amigos en una experiencia inolvidable con estética **Dungeons & Dragons + Liquid Glass**, portales dimensionales, poderes arcanos, cambio instantáneo entre **2D y 3D real**, y la posibilidad de **jugar en tu TV usando tu celular como control mágico**.
+
+---
+
+## 🗿 Novedades v2.1: 35+ Personajes 3D Personalizables por Ficha
+
+Ahora cada jugador puede elegir **miniaturas 3D reales** (optimizadas en `.glb` y cargadas bajo demanda) para jugar sobre el tablero 3D con Three.js:
+
+- **Catálogo de 35+ Héroes, Monstruos y Reliquias:** incluye guerreros, elfos, magos, goblins, esqueletos, demonios, dragones, *ON Warrior*, los 4 *Space Warlords* con Jump Pack y la **Reliquia Clásica** de cristal arcano rediseñada.
+- **Personalización por ficha o escuadrón completo:** asigna un mismo personaje a todas tus fichas o arma tu propio equipo RPG eligiendo **un personaje distinto para cada ficha (Fichas 1 a 5)**, ¡o genera un escuadrón al azar con **🎲 Aleatorio**!
+- **3 Acabados de Pintura RPG en tiempo real:** tiñe automáticamente tus miniaturas al color de tu facción en **Esmalte Real**, **Acero Forjado** o **Aura Elemental**, con vista previa 3D interactiva de 360° antes de iniciar la partida.
+- **Animaciones mejoradas en 3D:** las miniaturas **saltan casilla por casilla girando hacia la dirección en que avanzan**, y al cruzar un portal dimensional son **engullidas por el vórtice** y emergen girando en el portal destino.
+
+<div align="center">
+  <table>
+    <tr>
+      <td align="center" width="50%">
+        <img src="docs/screenshots/horizontal/09-personajes-3d.png" alt="Selector de Personajes 3D con vista previa en vivo" width="100%" /><br/>
+        <sub><b>Selector de Personajes 3D</b> — Vista previa 360°, 3 acabados RPG y asignación por ficha</sub>
+      </td>
+      <td align="center" width="50%">
+        <img src="docs/screenshots/horizontal/04-tablero-3d.png" alt="Tablero 3D con Miniaturas" width="100%" /><br/>
+        <sub><b>Tablero 3D con Miniaturas</b> — Personajes 3D sobre pedestales luminosos y HUD Liquid Glass</sub>
+      </td>
+    </tr>
+  </table>
+</div>
 
 ---
 

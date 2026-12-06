@@ -26,7 +26,14 @@ export function createInitialState(config = {}) {
 
   const pawns = [];
   const playerAbilities = {};
+  const playerModels = {};
   const playerIsNpc = {};
+  const defaultModelByColor = {
+    morado: { modelId: 'bunny', paintStyle: 'tint' },
+    azul: { modelId: 'fizh', paintStyle: 'tint' },
+    verde: { modelId: 'dino', paintStyle: 'tint' },
+    amarillo: { modelId: 'demon-alado', paintStyle: 'tint' },
+  };
   const playerNames = {};
   const playerLevels = {};
   const playerState = {};
@@ -85,6 +92,13 @@ export function createInitialState(config = {}) {
       uses,
     };
 
+    const cfgModel = config.playerModels?.[color] || defaultModelByColor[color] || { modelId: 'classic', paintStyle: 'miniature' };
+    playerModels[color] = {
+      modelId: cfgModel.modelId || 'classic',
+      paintStyle: cfgModel.paintStyle || 'miniature',
+      perPawn: Array.isArray(cfgModel.perPawn) ? cfgModel.perPawn.slice(0, 5) : null,
+    };
+
     for (let i = 0; i < numPawnsPerPlayer; i++) {
       pawns.push({
         id: `${color}-${i}`,
@@ -124,6 +138,7 @@ export function createInitialState(config = {}) {
     earnings,
     stats,
     playerAbilities,
+    playerModels,
     playerState,
     playerTurnCounts,
     entryPoints,

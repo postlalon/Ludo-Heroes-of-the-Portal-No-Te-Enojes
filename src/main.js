@@ -6,6 +6,8 @@ import {
   EPIC_ABILITIES,
   ORIGINAL_ASSETS,
 } from '../shared/boardData.js';
+import { MINIATURE_CATALOG, PAINT_STYLES } from '../shared/modelsCatalog.js';
+import { openHeroArmoryModal, getHeroDisplaySummary } from './components/heroPicker3d.js';
 import {
   createInitialState,
   getCurrentPlayerColor,
@@ -103,6 +105,14 @@ async function triggerInstallApp() {
 const SAVED_BOARD_KEY = 'nte2_board_skin';
 const SAVED_VIEW_KEY = 'nte2_default_view';
 const SAVED_SHAKE_KEY = 'nte2_shake_enabled';
+const SAVED_PAWN_NUMS_KEY = 'nte2_pawn_numbers';
+function loadSavedPawnNumbers() {
+  try {
+    return localStorage.getItem(SAVED_PAWN_NUMS_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
 function loadSavedBoardSkin() {
   try {
     return localStorage.getItem(SAVED_BOARD_KEY) || ORIGINAL_ASSETS.boardUrl;
@@ -148,6 +158,12 @@ const ICONS = {
   wand: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="role-icon-svg"><path d="M4 20 15 9"/><path d="M15 4v3M20 9h-3M18.5 5.5l-2 2M11.5 5.5l1.5 1.5"/><polygon points="15 7 17 9 15 11 13 9" fill="currentColor"/></svg>`,
   // Cetro Táctil (deslizar en pantalla)
   scepter: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="role-icon-svg"><circle cx="12" cy="6.5" r="3.5"/><circle cx="12" cy="6.5" r="1.2" fill="currentColor"/><path d="M12 10v11M9 13h6M10 21h4"/></svg>`,
+  // Tablero (cuadrícula de 4 zonas + portal central)
+  boardGrid: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="tb-icon-svg"><rect x="3" y="3" width="7" height="7" rx="1.6"/><rect x="14" y="3" width="7" height="7" rx="1.6"/><rect x="3" y="14" width="7" height="7" rx="1.6"/><rect x="14" y="14" width="7" height="7" rx="1.6"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg>`,
+  // Vista 3D (cubo isométrico)
+  view3d: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="tb-icon-svg"><path d="M12 2.5 3.5 7.2v9.6L12 21.5l8.5-4.7V7.2L12 2.5z"/><path d="M3.5 7.2 12 12l8.5-4.8"/><path d="M12 12v9.5"/></svg>`,
+  // Vista 2D (plano / capas)
+  view2d: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="tb-icon-svg"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M3.5 12h17M12 3.5v17"/></svg>`,
 };
 
 // --- ESTADO GLOBAL ---
@@ -157,6 +173,7 @@ const app = {
   transport: 'local',
   role: 'player',
   viewMode: loadSavedViewMode(),
+  showPawnNumbers: loadSavedPawnNumbers(),
   boardSkin: loadSavedBoardSkin(),
   playerName: 'Aventurero',
   socket: null,
@@ -176,6 +193,12 @@ const app = {
       azul: { name: 'Escudo de Energía' },
       verde: { name: 'El Loco de los Portales' },
       amarillo: { name: 'Maestro Estratégico' },
+    },
+    playerModels: {
+      morado: { modelId: 'bunny', paintStyle: 'tint' },
+      azul: { modelId: 'fizh', paintStyle: 'tint' },
+      verde: { modelId: 'dino', paintStyle: 'tint' },
+      amarillo: { modelId: 'demon-alado', paintStyle: 'tint' },
     },
   },
   qrDataUrl: '',
@@ -573,7 +596,13 @@ function applyViewMode() {
   layer2d.classList.toggle('hidden', is3d);
   layer3d.classList.toggle('hidden', !is3d);
   if (camPresets) camPresets.classList.toggle('hidden', !is3d);
-  if (toggleBtn) toggleBtn.innerHTML = is3d ? t('view2d') : t('view3d');
+  if (toggleBtn) {
+    toggleBtn.classList.toggle('is-active-3d', is3d);
+    toggleBtn.innerHTML = `
+      <span class="seg-opt ${!is3d ? 'is-on' : ''}">${ICONS.view2d}<span>2D</span></span>
+      <span class="seg-opt ${is3d ? 'is-on' : ''}">${ICONS.view3d}<span>3D</span></span>
+    `;
+  }
 
   if (is3d) {
     if (!app.board3d) {
@@ -742,24 +771,18 @@ function renderGithubRainbowBtn() {
   return `
     <a class="gh-rainbow-btn" href="https://github.com/postlalon/Ludo-Heroes-of-the-Portal-No-Te-Enojes" target="_blank" rel="noopener noreferrer">
       <svg class="gh-logo" viewBox="0 0 438.549 438.549" aria-hidden="true">
-        <path fill="#fff" d="M409.132 114.573c-19.608-33.596-46.205-60.194-79.798-79.8-33.598-19.607-70.277-29.408-110.063-29.408-39.781 0-76.472 9.804-110.063 29.408-33.596 19.605-60.192 46.204-79.8 79.8C9.803 148.168 0 184.854 0 224.63c0 47.78 13.94 90.745 41.827 128.906 27.884 38.164 63.906 64.572 108.063 79.227 5.14.954 8.945.283 11.419-1.996 2.475-2.282 3.711-5.14 3.711-8.562 0-.571-.049-5.708-.144-15.417a2549.81 2549.81 0 01-.144-25.406l-6.567 1.136c-4.187.767-9.469 1.092-15.846 1-6.374-.089-12.991-.757-19.842-1.999-6.854-1.231-13.229-4.086-19.13-8.559-5.898-4.473-10.085-10.328-12.56-17.556l-2.855-6.57c-1.903-4.374-4.899-9.233-8.992-14.559-4.093-5.331-8.232-8.945-12.419-10.848l-1.999-1.431c-1.332-.951-2.568-2.098-3.711-3.429-1.142-1.331-1.997-2.663-2.568-3.997-.572-1.335-.098-2.43 1.427-3.289 1.525-.859 4.281-1.276 8.28-1.276l5.708.853c3.807.763 8.516 3.042 14.133 6.851 5.614 3.806 10.229 8.754 13.846 14.842 4.38 7.806 9.657 13.754 15.846 17.847 6.184 4.093 12.419 6.136 18.699 6.136 6.28 0 11.704-.476 16.274-1.423 4.565-.952 8.848-2.383 12.847-4.285 1.713-12.758 6.377-22.559 13.988-29.41-10.848-1.14-20.601-2.857-29.264-5.14-8.658-2.286-17.605-5.996-26.835-11.14-9.235-5.137-16.896-11.516-22.985-19.126-6.09-7.614-11.088-17.61-14.987-29.979-3.901-12.374-5.852-26.648-5.852-42.826 0-23.035 7.52-42.637 22.557-58.817-7.044-17.318-6.379-36.732 1.997-58.24 5.52-1.715 13.706-.428 24.554 3.853 10.85 4.283 18.794 7.952 23.84 10.994 5.046 3.041 9.089 5.618 12.135 7.708 17.705-4.947 35.976-7.421 54.818-7.421s37.117 2.474 54.823 7.421l10.849-6.849c7.419-4.57 16.18-8.758 26.262-12.565 10.088-3.805 17.802-4.853 23.134-3.138 8.562 21.509 9.325 40.922 2.279 58.24 15.036 16.18 22.559 35.787 22.559 58.817 0 16.178-1.958 30.497-5.853 42.966-3.9 12.471-8.941 22.457-15.125 29.979-6.191 7.521-13.901 13.85-23.131 18.986-9.232 5.14-18.182 8.85-26.84 11.136-8.662 2.286-18.415 4.004-29.263 5.146 9.894 8.562 14.842 22.077 14.842 40.539v60.237c0 3.422 1.19 6.279 3.572 8.562 2.379 2.279 6.136 2.95 11.276 1.995 44.163-14.653 80.185-41.062 108.068-79.226 27.88-38.161 41.825-81.126 41.825-128.906-.01-39.771-9.818-76.454-29.414-110.049z"/>
+        <path fill="#f7dc6f" d="M409.132 114.573c-19.608-33.596-46.205-60.194-79.798-79.8-33.598-19.607-70.277-29.408-110.063-29.408-39.781 0-76.472 9.804-110.063 29.408-33.596 19.605-60.192 46.204-79.8 79.8C9.803 148.168 0 184.854 0 224.63c0 47.78 13.94 90.745 41.827 128.906 27.884 38.164 63.906 64.572 108.063 79.227 5.14.954 8.945.283 11.419-1.996 2.475-2.282 3.711-5.14 3.711-8.562 0-.571-.049-5.708-.144-15.417a2549.81 2549.81 0 01-.144-25.406l-6.567 1.136c-4.187.767-9.469 1.092-15.846 1-6.374-.089-12.991-.757-19.842-1.999-6.854-1.231-13.229-4.086-19.13-8.559-5.898-4.473-10.085-10.328-12.56-17.556l-2.855-6.57c-1.903-4.374-4.899-9.233-8.992-14.559-4.093-5.331-8.232-8.945-12.419-10.848l-1.999-1.431c-1.332-.951-2.568-2.098-3.711-3.429-1.142-1.331-1.997-2.663-2.568-3.997-.572-1.335-.098-2.43 1.427-3.289 1.525-.859 4.281-1.276 8.28-1.276l5.708.853c3.807.763 8.516 3.042 14.133 6.851 5.614 3.806 10.229 8.754 13.846 14.842 4.38 7.806 9.657 13.754 15.846 17.847 6.184 4.093 12.419 6.136 18.699 6.136 6.28 0 11.704-.476 16.274-1.423 4.565-.952 8.848-2.383 12.847-4.285 1.713-12.758 6.377-22.559 13.988-29.41-10.848-1.14-20.601-2.857-29.264-5.14-8.658-2.286-17.605-5.996-26.835-11.14-9.235-5.137-16.896-11.516-22.985-19.126-6.09-7.614-11.088-17.61-14.987-29.979-3.901-12.374-5.852-26.648-5.852-42.826 0-23.035 7.52-42.637 22.557-58.817-7.044-17.318-6.379-36.732 1.997-58.24 5.52-1.715 13.706-.428 24.554 3.853 10.85 4.283 18.794 7.952 23.84 10.994 5.046 3.041 9.089 5.618 12.135 7.708 17.705-4.947 35.976-7.421 54.818-7.421s37.117 2.474 54.823 7.421l10.849-6.849c7.419-4.57 16.18-8.758 26.262-12.565 10.088-3.805 17.802-4.853 23.134-3.138 8.562 21.509 9.325 40.922 2.279 58.24 15.036 16.18 22.559 35.787 22.559 58.817 0 16.178-1.958 30.497-5.853 42.966-3.9 12.471-8.941 22.457-15.125 29.979-6.191 7.521-13.901 13.85-23.131 18.986-9.232 5.14-18.182 8.85-26.84 11.136-8.662 2.286-18.415 4.004-29.263 5.146 9.894 8.562 14.842 22.077 14.842 40.539v60.237c0 3.422 1.19 6.279 3.572 8.562 2.379 2.279 6.136 2.95 11.276 1.995 44.163-14.653 80.185-41.062 108.068-79.226 27.88-38.161 41.825-81.126 41.825-128.906-.01-39.771-9.818-76.454-29.414-110.049z"/>
       </svg>
-      <span>Star on GitHub</span>
-      <span class="gh-star-wrap">
-        <svg class="gh-star" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-          <path fill-rule="evenodd" clip-rule="evenodd" d="M10.788 3.21c.448-1.077 1.976-1.077 2.424 0l2.082 5.006 5.404.434c1.164.093 1.636 1.545.749 2.305l-4.117 3.527 1.257 5.273c.271 1.136-.964 2.033-1.96 1.425L12 18.354 7.373 21.18c-.996.608-2.231-.29-1.96-1.425l1.257-5.273-4.117-3.527c-.887-.76-.415-2.212.749-2.305l5.404-.434 2.082-5.005Z"/>
-        </svg>
-        <span class="gh-count">2.0</span>
-      </span>
+      <span>${t('viewOnGithub')}</span>
     </a>
   `;
 }
 
-function renderRulesModal(targetEl) {
+function renderRulesModal(targetEl, activeState = null) {
   const abilitiesRows = Object.entries(EPIC_ABILITIES)
     .map(
       ([name, ab]) =>
-        `<li><strong>${ab.svg || ab.icon} ${name}</strong> (${ab.uses === Infinity ? '∞ usos' : `${ab.uses} usos`}): ${ab.desc}</li>`
+        `<li><strong>${ab.svg || ab.icon} ${tAbilityName(name)}</strong> (${ab.uses === Infinity ? '∞' : ab.uses}): ${ab.desc}</li>`
     )
     .join('');
 
@@ -777,7 +800,7 @@ function renderRulesModal(targetEl) {
         </div>
 
         <div style="font-size:0.88rem;color:var(--label-secondary);line-height:1.6;display:flex;flex-direction:column;gap:12px;">
-          ${getRulesBodyHTML(abilitiesRows)}
+          ${getRulesBodyHTML(abilitiesRows, activeState)}
         </div>
 
         <button class="btn btn-primary" id="btn-close-rules" style="margin-top:6px;">${t('closeGrimoire')}</button>
@@ -810,8 +833,10 @@ function joinRoomByCode(code, name, role) {
     app.gameState = res.room.gameState;
     app.mySocketId = res.socketId;
     if (role === 'controller') app.screen = 'controller';
-    else if (res.room.status === 'playing') app.screen = 'game';
-    else app.screen = 'lobby';
+    else if (res.room.status === 'playing') {
+      app.screen = 'game';
+      app.gameShellMounted = false;
+    } else app.screen = 'lobby';
     render();
   });
 }
@@ -859,7 +884,7 @@ function renderHome() {
           <button class="neu-start-btn" id="btn-go-local">${t('startPlaying')}</button>
         </div>
         <p class="home-subtitle-hero">${t('subtitle')}</p>
-        <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:center;margin-top:6px;">
+        <div class="home-secondary-actions">
           ${
             !dev.isStandalone
               ? `<button class="btn btn-sm" id="btn-home-install">
@@ -876,7 +901,7 @@ function renderHome() {
           rel="noopener noreferrer"
           style="margin-top:10px;display:inline-block;font-size:0.74rem;letter-spacing:0.14em;color:rgba(251,146,60,0.82);font-weight:600;text-decoration:none;"
         >
-          @postalon
+          dev_@postlalon
         </a>
       </section>
     `;
@@ -1017,6 +1042,14 @@ function renderHome() {
           </div>
           <span class="ios-chevron">›</span>
         </button>
+        <button class="ios-row" id="set-pawn-nums">
+          <div class="ios-row-icon">${ICONS.boardGrid}</div>
+          <div class="ios-row-body">
+            <div class="ios-row-title">${t('pawnNumbers')}</div>
+            <div class="ios-row-sub">${t('pawnNumbersSub')}</div>
+          </div>
+          <div class="ios-switch ${app.showPawnNumbers ? 'on' : ''}"></div>
+        </button>
       </div>
 
       <div class="ios-section-label">${t('secAudio')}</div>
@@ -1068,7 +1101,7 @@ function renderHome() {
 
       <div class="ios-section-label">${t('githubSection')}</div>
       <div class="ios-group">
-        <div class="ios-row" style="cursor:default;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+        <div class="ios-row github-settings-row" style="cursor:default;">
           <div class="ios-row-body">
             <div class="ios-row-title">${t('githubTitle')}</div>
             <div class="ios-row-sub">${t('githubSub')}</div>
@@ -1076,12 +1109,14 @@ function renderHome() {
               href="https://eduardoherrero2026resumen.netlify.app"
               target="_blank"
               rel="noopener noreferrer"
-              style="margin-top:6px;display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;background:rgba(251,146,60,0.14);border:1px solid rgba(251,146,60,0.48);color:#fb923c;font-size:0.86rem;font-weight:800;letter-spacing:0.06em;text-decoration:none;"
+              class="creator-badge-link"
             >
-              ✦ @postalon ↗
+              ✦ dev_@postlalon ↗
             </a>
           </div>
-          ${renderGithubRainbowBtn()}
+          <div class="github-settings-action">
+            ${renderGithubRainbowBtn()}
+          </div>
         </div>
       </div>
     `;
@@ -1097,7 +1132,7 @@ function renderHome() {
       <div id="portal-cube-canvas" class="portal-cube-canvas"></div>
       <div class="portal-css-vignette"></div>
     </div>
-    <div class="app-shell">
+    <div class="app-shell ${app.homeTab === 'inicio' ? 'is-home-inicio' : ''}">
       <div class="shell-inner">
         ${tabContent}
       </div>
@@ -1255,6 +1290,13 @@ function renderHome() {
     try { localStorage.setItem(SAVED_VIEW_KEY, app.viewMode); } catch {}
     render();
   });
+  document.getElementById('set-pawn-nums')?.addEventListener('click', () => {
+    playSound('click');
+    app.showPawnNumbers = !app.showPawnNumbers;
+    try { localStorage.setItem(SAVED_PAWN_NUMS_KEY, String(app.showPawnNumbers)); } catch {}
+    app.board2d?.setShowPawnNumbers(app.showPawnNumbers);
+    render();
+  });
   document.getElementById('set-music')?.addEventListener('click', () => {
     toggleMusic();
     render();
@@ -1371,6 +1413,8 @@ function renderLocalSetup() {
                 const abTpl = EPIC_ABILITIES[ab] || {};
                 const isFiniteAb = abTpl.uses !== Infinity;
                 const curUses = cfg.playerAbilities[color]?.uses ?? abTpl.uses;
+                const curMod = cfg.playerModels?.[color] || { modelId: 'classic', paintStyle: 'miniature' };
+                const heroSum = getHeroDisplaySummary(curMod, cfg.numPawnsPerPlayer || 5);
                 return `
                   <div class="seat-card" style="--seat-color:${theme.hex}">
                     <div class="seat-header">
@@ -1379,6 +1423,16 @@ function renderLocalSetup() {
                         ${isNpc ? `${ICONS.bot} ${t('bot')}` : `${ICONS.human} ${t('human')}`}
                       </button>
                     </div>
+                    <div class="hero-armory-card">
+                      <div class="armory-trig-top">
+                        <span class="armory-trig-badge">3D</span>
+                        <span class="armory-trig-text">
+                          <strong>Personajes para 3D</strong>
+                          <small>${heroSum.title} · ${heroSum.subtitle}</small>
+                        </span>
+                      </div>
+                      <button type="button" class="btn btn-primary armory-trig-btn" data-open-armory="${color}">Elegir</button>
+                    </div>
                     ${
                       cfg.modes.epic
                         ? `<select class="seat-select" data-ability-color="${color}">
@@ -1386,6 +1440,7 @@ function renderLocalSetup() {
                               .map((a) => `<option value="${a}" ${a === ab ? 'selected' : ''}>${EPIC_ABILITIES[a].icon} ${tAbilityName(a)}</option>`)
                               .join('')}
                           </select>
+                          <div class="seat-ability-desc">${abTpl.desc || ''}</div>
                           ${
                             isFiniteAb
                               ? `<div class="ability-uses-row">
@@ -1462,6 +1517,23 @@ function renderLocalSetup() {
       const c = b.dataset.toggleNpc;
       cfg.playerIsNpc[c] = !cfg.playerIsNpc[c];
       render();
+    };
+  });
+  document.querySelectorAll('[data-open-armory]').forEach((btn) => {
+    btn.onclick = () => {
+      playSound('click');
+      const c = btn.dataset.openArmory;
+      openHeroArmoryModal({
+        color: c,
+        playerName: tColor(c),
+        numPawns: cfg.numPawnsPerPlayer || 5,
+        initialConfig: cfg.playerModels?.[c] || { modelId: 'classic', paintStyle: 'miniature' },
+        onSave: (newCfg) => {
+          playSound('summon');
+          cfg.playerModels[c] = newCfg;
+          render();
+        },
+      });
     };
   });
   document.querySelectorAll('[data-ability-color]').forEach((sel) => {
@@ -1611,6 +1683,8 @@ function renderLobby() {
                 const abTpl = EPIC_ABILITIES[ab] || {};
                 const isFiniteAb = abTpl.uses !== Infinity;
                 const curUses = cfg.playerAbilities?.[color]?.uses ?? abTpl.uses;
+                const curMod = cfg.playerModels?.[color] || { modelId: 'classic', paintStyle: 'miniature' };
+                const heroSum = getHeroDisplaySummary(curMod, cfg.numPawnsPerPlayer || 5);
                 return `
                   <div class="seat-card" style="--seat-color:${theme.hex}">
                     <div class="seat-header">
@@ -1626,13 +1700,24 @@ function renderLobby() {
                         </button>
                       </div>
                     </div>
+                    <div class="hero-armory-card">
+                      <div class="armory-trig-top">
+                        <span class="armory-trig-badge">3D</span>
+                        <span class="armory-trig-text">
+                          <strong>Personajes para 3D</strong>
+                          <small>${heroSum.title} · ${heroSum.subtitle}</small>
+                        </span>
+                      </div>
+                      <button type="button" class="btn btn-primary armory-trig-btn" data-r-armory="${color}">Elegir</button>
+                    </div>
                     ${
                       cfg.modes.epic
                         ? `<select class="seat-select" data-r-ab="${color}">
                             ${abilityNames
-                              .map((a) => `<option value="${a}" ${a === ab ? 'selected' : ''}>${EPIC_ABILITIES[a].icon} ${a}</option>`)
+                              .map((a) => `<option value="${a}" ${a === ab ? 'selected' : ''}>${EPIC_ABILITIES[a].icon} ${tAbilityName(a)}</option>`)
                               .join('')}
                           </select>
+                          <div class="seat-ability-desc">${abTpl.desc || ''}</div>
                           ${
                             isFiniteAb
                               ? `<div class="ability-uses-row">
@@ -1726,6 +1811,25 @@ function renderLobby() {
       app.socket?.emit('room:updateConfig', { npcToggle: { color: c, isNpc: !room.seats[c].isNpc } });
     };
   });
+  document.querySelectorAll('[data-r-armory]').forEach((btn) => {
+    btn.onclick = () => {
+      playSound('click');
+      const c = btn.dataset.rArmory;
+      const seat = room.seats[c];
+      openHeroArmoryModal({
+        color: c,
+        playerName: seat?.name || tColor(c),
+        numPawns: cfg.numPawnsPerPlayer || 5,
+        initialConfig: cfg.playerModels?.[c] || { modelId: 'classic', paintStyle: 'miniature' },
+        onSave: (newCfg) => {
+          playSound('summon');
+          app.socket?.emit('room:updateConfig', {
+            playerModels: { [c]: newCfg },
+          });
+        },
+      });
+    };
+  });
   document.querySelectorAll('[data-r-ab]').forEach((sel) => {
     sel.onchange = () => {
       const tpl = EPIC_ABILITIES[sel.value];
@@ -1770,38 +1874,28 @@ function mountGameShell() {
   const isTv = app.role === 'tv';
   appEl.innerHTML = `
     <div class="game-layout ${isTv ? 'tv-mode' : ''}">
-      <header class="game-topbar liquid-glass">
-        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-          <button class="btn btn-sm" id="btn-exit-game">← Menú</button>
-          <span class="tag-badge">${app.room ? `SALA ${app.room.code}` : 'LOCAL'}</span>
-        </div>
-
-        <div class="topbar-status-pill" id="topbar-status-pill">
-          <span class="topbar-status-main" id="toast-main"></span>
-          <span class="topbar-status-sub" id="toast-sub"></span>
-        </div>
-
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-          <button class="btn btn-sm" id="btn-board-skin">${t('board')}</button>
-          <button class="neu-btn neu-sm" id="btn-toggle-3d">${t('view3d')}</button>
-          <button class="btn btn-sm" id="btn-rules">${t('rules')}</button>
-          <button class="btn btn-sm" id="btn-ingame-settings" aria-label="Ajustes">⚙️</button>
-        </div>
-      </header>
-
       <main class="board-stage">
         <div class="board-viewport" id="board-viewport">
           <div class="layer-2d" id="layer-2d"></div>
           <div class="layer-3d hidden" id="layer-3d"></div>
           <div class="camera-presets liquid-glass-clear hidden" id="camera-presets">
-            <button class="btn btn-sm" data-cam="iso">Isométrica</button>
-            <button class="btn btn-sm" data-cam="top">Cenital</button>
-            <button class="btn btn-sm" data-cam="cinema">Cinemática</button>
+            <button class="btn btn-sm" data-cam="iso">${t('cameraIso')}</button>
+            <button class="btn btn-sm" data-cam="top">${t('cameraTop')}</button>
+            <button class="btn btn-sm" data-cam="cinema">${t('cameraCinema')}</button>
           </div>
         </div>
       </main>
 
       <aside class="game-sidebar" id="game-sidebar">
+        <div class="sidebar-top-controls">
+          <button class="topbar-glass-btn topbar-board-btn" id="btn-board-skin">${ICONS.boardGrid}<span>${t('board')}</span></button>
+          <button class="topbar-seg-toggle" id="btn-toggle-3d" aria-label="Cambiar entre 2D y 3D">
+            <span class="seg-opt is-on">${ICONS.view2d}<span>2D</span></span>
+            <span class="seg-opt">${ICONS.view3d}<span>3D</span></span>
+          </button>
+          <button class="topbar-glass-btn topbar-icon-only" id="btn-ingame-settings" aria-label="${t('settingsTitle')}">${ICONS.settings}</button>
+        </div>
+        ${app.room ? `<div style="text-align:center;"><span class="tag-badge">${t('room')} ${app.room.code}</span></div>` : ''}
         <div class="turn-card" id="turn-card"></div>
         <div class="dice-box" id="dice-box">
           <div class="dice-stage" id="sidebar-dice-stage" role="button" tabindex="0" aria-label="Tirar dado">
@@ -1820,7 +1914,8 @@ function mountGameShell() {
   app.board2d = new Board2DRenderer(
     document.getElementById('layer-2d'),
     (pawnId) => handleBoardPawnClick(pawnId),
-    app.boardSkin
+    app.boardSkin,
+    app.showPawnNumbers
   );
   app.gameShellMounted = true;
 
@@ -1834,21 +1929,6 @@ function mountGameShell() {
     playSound('click');
     app.showSettingsModal = true;
     renderGameModals();
-  };
-  document.getElementById('btn-rules').onclick = () => {
-    app.showRulesModal = true;
-    renderGameModals();
-  };
-  document.getElementById('btn-exit-game').onclick = () => {
-    if (confirm('¿Salir de la partida actual?')) {
-      destroyRenderers();
-      app.socket?.disconnect();
-      app.socket = null;
-      app.room = null;
-      app.gameState = null;
-      app.screen = 'home';
-      render();
-    }
   };
   document.querySelectorAll('[data-cam]').forEach((b) => {
     b.onclick = () => app.board3d?.setCameraPreset(b.dataset.cam);
@@ -1873,40 +1953,62 @@ function updateGameUI() {
   const canAct = canControlCurrentTurn();
   const isTv = app.role === 'tv';
 
-  const toastMain = document.getElementById('toast-main');
-  const toastSub = document.getElementById('toast-sub');
-  if (toastMain && st.lastMessage) {
-    const trMsg = tGameMsg(st.lastMessage);
-    toastMain.textContent = trMsg.main || '';
-    toastSub.textContent = trMsg.sub ? `• ${trMsg.sub}` : '';
-  }
+  const trMsg = st.lastMessage ? tGameMsg(st.lastMessage) : { main: '', sub: '' };
 
   const boardInteractive = canAct && (st.phase === 'selecting_pawn' || app.shieldSelecting);
+  const vp = document.getElementById('board-viewport');
+  if (vp) {
+    vp.style.setProperty('--turn-hex', theme.hex);
+    vp.style.setProperty('--turn-light', theme.light);
+    vp.style.setProperty('--turn-glow', theme.glow);
+  }
   if (app.viewMode === '3d') {
     app.board3d?.renderState(st, boardInteractive);
   } else {
     app.board2d?.renderState(st, boardInteractive);
   }
 
+  // Tarjeta unificada de Turno + Evento + Número grande de pasos a mover
   const turnCard = document.getElementById('turn-card');
   if (turnCard) {
+    const showSteps = st.phase !== 'waiting_roll' && st.diceRoll > 0;
+    const isSpecialEvent = trMsg.main && !/turno de|'s turn/i.test(trMsg.main);
+    const kickerText = isSpecialEvent ? trMsg.main : t('currentTurn');
+    const stepWord =
+      st.diceRoll === 1
+        ? getLang() === 'es'
+          ? 'paso'
+          : 'step'
+        : t('stepsWord');
+    const subText =
+      st.phase === 'waiting_roll'
+        ? isTv
+          ? t('tvRollHint')
+          : t('clickDiceToRoll')
+        : st.phase === 'selecting_pawn'
+          ? `${t('choosePawnSteps')} (${st.diceRoll} ${stepWord})`
+          : t('chooseOption');
+
     turnCard.style.setProperty('--turn-color', theme.hex);
+    turnCard.style.setProperty('--turn-hex', theme.hex);
+    turnCard.style.setProperty('--turn-light', theme.light);
+    turnCard.classList.toggle('has-steps', showSteps);
     turnCard.innerHTML = `
-      <div style="font-size:0.74rem;color:var(--label-secondary);text-transform:uppercase;letter-spacing:0.08em;">${t('currentTurn')}</div>
-      <div class="font-display" style="font-size:1.25rem;color:${theme.light};margin-top:6px;display:flex;align-items:center;justify-content:center;gap:8px;">
-        ${crestBadgeHTML(activeColor)} ${tPlayerName(st.playerNames[activeColor], activeColor)}
+      <div class="turn-card-main">
+        <div class="turn-card-kicker ${isSpecialEvent ? 'is-event' : ''}">${kickerText}</div>
+        <div class="font-display turn-card-player" style="color:${theme.light};">
+          ${crestBadgeHTML(activeColor)} <span>${tPlayerName(st.playerNames[activeColor], activeColor)}</span>
+        </div>
+        <div class="turn-card-sub">${subText}</div>
       </div>
-      <div style="font-size:0.82rem;color:var(--label-secondary);margin-top:4px;">
-        ${
-          st.phase === 'waiting_roll'
-            ? isTv
-              ? t('tvRollHint')
-              : t('clickDiceToRoll')
-            : st.phase === 'selecting_pawn'
-              ? `${t('choosePawnSteps')} (${st.diceRoll} ${t('stepsWord')})`
-              : t('chooseOption')
-        }
-      </div>
+      ${
+        showSteps
+          ? `<div class="dice-move-readout">
+              <span class="dice-move-num">${st.diceRoll}</span>
+              <span class="dice-move-lbl">${stepWord.toUpperCase()}</span>
+            </div>`
+          : ''
+      }
     `;
   }
 
@@ -1998,12 +2100,12 @@ function updateGameUI() {
         return `
           <div class="player-mini ${isAct ? 'is-active' : ''}" style="--p-color:${theme.hex}">
             <div class="player-mini-top">
-              <span style="display:inline-flex;align-items:center;gap:7px;">${crestBadgeHTML(color)} ${tPlayerName(st.playerNames[color], color)}</span>
-              <div style="display:inline-flex;align-items:center;gap:6px;">
+              <span class="player-mini-name">${crestBadgeHTML(color)} <span class="player-mini-label">${tPlayerName(st.playerNames[color], color)}</span></span>
+              <div class="player-mini-right">
                 <button class="ingame-npc-btn ${isBot ? 'is-bot' : ''}" data-ingame-npc="${color}" title="${t('human')} / ${t('bot')}">
                   ${isBot ? `${ICONS.bot} ${t('bot')}` : `${ICONS.human} ${t('human')}`}
                 </button>
-                <span style="display:inline-flex;align-items:center;gap:4px;">${ICONS.goalStar} ${finished}/${st.numPawnsPerPlayer}</span>
+                <span class="player-mini-score">${ICONS.goalStar} ${finished}/${st.numPawnsPerPlayer}</span>
               </div>
             </div>
             <div class="player-mini-meta">
@@ -2073,6 +2175,14 @@ function renderGameModals() {
               </div>
               <span class="ios-chevron">›</span>
             </button>
+            <button class="ios-row" id="ig-set-rules">
+              <div class="ios-row-icon">${ICONS.book}</div>
+              <div class="ios-row-body">
+                <div class="ios-row-title">${t('rulesGrimoire')}</div>
+                <div class="ios-row-sub">${t('rulesGrimoireSub')}</div>
+              </div>
+              <span class="ios-chevron">›</span>
+            </button>
             <button class="ios-row" id="ig-set-board">
               <div class="ios-row-icon">${ICONS.palette}</div>
               <div class="ios-row-body">
@@ -2102,15 +2212,40 @@ function renderGameModals() {
               </div>
               <div class="ios-switch ${app.shakeEnabled ? 'on' : ''}"></div>
             </button>
+            <button class="ios-row" id="ig-set-pawn-nums">
+              <div class="ios-row-icon">${ICONS.boardGrid}</div>
+              <div class="ios-row-body">
+                <div class="ios-row-title">${t('pawnNumbers')}</div>
+              </div>
+              <div class="ios-switch ${app.showPawnNumbers ? 'on' : ''}"></div>
+            </button>
           </div>
+          <button class="btn btn-danger" id="ig-exit-game" style="width:100%;margin-top:6px;">${t('menu')}</button>
         </div>
       </div>
     `;
     attachBackdropClose(modalRoot, closeSettings);
     document.getElementById('ig-set-close').onclick = closeSettings;
+    document.getElementById('ig-exit-game').onclick = () => {
+      if (confirm('¿Salir de la partida actual?')) {
+        app.showSettingsModal = false;
+        destroyRenderers();
+        app.socket?.disconnect();
+        app.socket = null;
+        app.room = null;
+        app.gameState = null;
+        app.screen = 'home';
+        render();
+      }
+    };
     document.getElementById('ig-set-lang').onclick = () => {
       app.showSettingsModal = false;
       renderLanguageModal(modalRoot);
+    };
+    document.getElementById('ig-set-rules').onclick = () => {
+      app.showSettingsModal = false;
+      app.showRulesModal = true;
+      renderGameModals();
     };
     document.getElementById('ig-set-board').onclick = () => {
       app.showSettingsModal = false;
@@ -2130,6 +2265,13 @@ function renderGameModals() {
       try { localStorage.setItem(SAVED_SHAKE_KEY, String(app.shakeEnabled)); } catch {}
       renderGameModals();
     };
+    document.getElementById('ig-set-pawn-nums').onclick = () => {
+      playSound('click');
+      app.showPawnNumbers = !app.showPawnNumbers;
+      try { localStorage.setItem(SAVED_PAWN_NUMS_KEY, String(app.showPawnNumbers)); } catch {}
+      app.board2d?.setShowPawnNumbers(app.showPawnNumbers);
+      renderGameModals();
+    };
     return;
   }
 
@@ -2138,7 +2280,7 @@ function renderGameModals() {
     return;
   }
   if (app.showRulesModal) {
-    renderRulesModal(modalRoot);
+    renderRulesModal(modalRoot, st);
     return;
   }
   if (!st) {
