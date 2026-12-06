@@ -1,0 +1,25 @@
+{
+  "name": "no-te-enojes-2",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "No Te Enojes 2.0 - Héroes del Portal: Parchís multijugador online, 2D/3D con Three.js, Modo TV y control por teléfono.",
+  "scripts": {
+    "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
+    "dev:server": "node server/index.js",
+    "dev:client": "vite --host",
+    "build": "vite build",
+    "start": "node server/index.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "qrcode": "^1.5.4",
+    "socket.io": "^4.8.1",
+    "socket.io-client": "^4.8.1",
+    "three": "^0.172.0"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "vite": "^6.2.0"
+  }
+}

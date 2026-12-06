@@ -1,0 +1,2350 @@
+import './styles.css';
+import { io } from 'socket.io-client';
+import {
+  PLAYER_COLORS,
+  COLOR_THEMES,
+  EPIC_ABILITIES,
+  ORIGINAL_ASSETS,
+} from '../shared/boardData.js';
+import {
+  createInitialState,
+  getCurrentPlayerColor,
+  rollDice,
+  chooseStrategicOption,
+  selectPawn,
+  resolvePortalDecision,
+  resolveEntryDecision,
+  activateShield,
+  forceEndTurn,
+  chooseNpcPawnId,
+} from '../shared/gameEngine.js';
+import {
+  playSound,
+  toggleMute,
+  isMuted,
+  startMenuMusic,
+  stopMenuMusic,
+  toggleMusic,
+  isMusicMuted,
+} from './audio.js';
+import { openBoardBuilderModal } from './boardBuilder.js';
+import { Portal3DBackdrop } from './portalBackdrop.js';
+import { LANGUAGES, t, getLang, setLang, getLangMeta } from './i18n.js';
+import { Board2DRenderer } from './renderers/board2d.js';
+import { Board3DRenderer } from './renderers/board3d.js';
+
+const appEl = document.getElementById('app');
+const SERVER_URL = import.meta.env.VITE_SERVER_URL || '';
+
+// Ocultar pantalla de carga inicial en cuanto arranca la app
+document.getElementById('boot-loader')?.remove();
+
+const SAVED_BOARD_KEY = 'nte2_board_skin';
+const SAVED_VIEW_KEY = 'nte2_default_view';
+const SAVED_SHAKE_KEY = 'nte2_shake_enabled';
+function loadSavedBoardSkin() {
+  try {
+    return localStorage.getItem(SAVED_BOARD_KEY) || ORIGINAL_ASSETS.boardUrl;
+  } catch {
+    return ORIGINAL_ASSETS.boardUrl;
+  }
+}
+function loadSavedViewMode() {
+  try {
+    return localStorage.getItem(SAVED_VIEW_KEY) || '2d';
+  } catch {
+    return '2d';
+  }
+}
+function loadSavedShake() {
+  try {
+    const val = localStorage.getItem(SAVED_SHAKE_KEY);
+    return val === null ? true : val === 'true'; // Activado por defecto
+  } catch {
+    return true;
+  }
+}
+
+// Iconos vectoriales limpios (estilo SF Symbols)
+const ICONS = {
+  home: `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3.2 3 10.6V20a1 1 0 0 0 1 1h5.5v-6h5v6H20a1 1 0 0 0 1-1v-9.4L12 3.2z"/></svg>`,
+  online: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a14.5 14.5 0 0 1 0 18M12 3a14.5 14.5 0 0 0 0 18"/></svg>`,
+  tv: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="3"/><path d="M8 21h8M12 18v3"/></svg>`,
+  settings: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`,
+  phone: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>`,
+  palette: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.6-.7 1.6-1.6 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16c3.3 0 6-2.7 6-6 0-4.9-4.5-8.6-10-8.6z"/></svg>`,
+  cube: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5z"/><path d="M3 7l9 5 9-5M12 22V12"/></svg>`,
+  sound: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>`,
+  book: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`,
+  folder: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`,
+  // Icono D&D Humano: Aventurero con capucha/yelmo
+  human: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="role-icon-svg"><path d="M12 2.5 6.5 7v4.5c0 3 2.4 5.5 5.5 5.5s5.5-2.5 5.5-5.5V7L12 2.5z"/><path d="M8.5 10.5h7"/><path d="M4.5 21.5c1.5-3 4.3-4.5 7.5-4.5s6 1.5 7.5 4.5"/></svg>`,
+  // Icono D&D Bot: Gólem / Autómata Rúnico
+  bot: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="role-icon-svg"><polygon points="12 2 19 6 19 15 12 21 5 15 5 6 12 2"/><circle cx="12" cy="10.5" r="2.2" fill="currentColor"/><path d="M9 15.5h6M12 2v3"/></svg>`,
+  // Estrella rúnica de victoria (reemplaza trofeos genéricos)
+  goalStar: `<svg viewBox="0 0 24 24" fill="currentColor" class="goal-star-svg" aria-hidden="true"><path d="M12 1.8 14.9 9.1 22.2 12l-7.3 2.9L12 22.2l-2.9-7.3L1.8 12l7.3-2.9L12 1.8z"/></svg>`,
+};
+
+// --- ESTADO GLOBAL ---
+const app = {
+  screen: 'home', // 'home' | 'local-setup' | 'lobby' | 'game' | 'controller'
+  homeTab: 'inicio', // 'inicio' | 'online' | 'tv' | 'ajustes'
+  transport: 'local',
+  role: 'player',
+  viewMode: loadSavedViewMode(),
+  boardSkin: loadSavedBoardSkin(),
+  playerName: 'Aventurero',
+  socket: null,
+  mySocketId: null,
+  room: null,
+  gameState: null,
+  localConfig: {
+    numPlayers: 4,
+    playerColors: [...PLAYER_COLORS],
+    numPawnsPerPlayer: 4,
+    modes: { epic: true, codicia: false, dominacion: false, progreso: false },
+    pawnValue: 5,
+    playerIsNpc: { morado: false, azul: false, verde: false, amarillo: false },
+    playerAbilities: {
+      morado: { name: 'Velocidad +1' },
+      azul: { name: 'Escudo de Energía' },
+      verde: { name: 'El Loco de los Portales' },
+      amarillo: { name: 'Maestro Estratégico' },
+    },
+  },
+  qrDataUrl: '',
+  joinUrl: '',
+  shieldSelecting: false,
+  showRulesModal: false,
+  showBoardModal: false,
+  showQuickJoinModal: false,
+  showSettingsModal: false,
+  shakeEnabled: loadSavedShake(),
+  lastShakeAt: 0,
+  wiiPointerOn: false,
+  wiiPos: { x: 50, y: 50 },
+  wiiCalib: null,
+  lastPointerEmit: 0,
+  localNpcTimer: null,
+  board2d: null,
+  board3d: null,
+  portalBackdrop: null,
+  gameShellMounted: false,
+  diceSpinCount: 0,
+};
+
+// --- DADO 3D CSS GIRATORIO ---
+const DICE_FACE_ROTATIONS = {
+  1: 'rotateY(0deg)',
+  2: 'rotateY(-90deg)',
+  3: 'rotateX(90deg)',
+  4: 'rotateX(-90deg)',
+  5: 'rotateY(90deg)',
+  6: 'rotateY(180deg)',
+};
+
+function renderSpinningDiceHTML(id, color, value) {
+  return `
+    <div id="${id}" class="dice3d-cube dice-${color || 'amarillo'}" data-value="${value || 1}">
+      <div class="face front"></div>
+      <div class="face back"></div>
+      <div class="face right"></div>
+      <div class="face left"></div>
+      <div class="face top"></div>
+      <div class="face bottom"></div>
+    </div>
+  `;
+}
+
+function animateSpinningDice(elementId, value, color) {
+  const el = document.getElementById(elementId);
+  if (!el) return;
+  el.className = `dice3d-cube dice-${color || 'amarillo'}`;
+  app.diceSpinCount++;
+  const extraSpins = app.diceSpinCount * 720;
+  const faceRot = DICE_FACE_ROTATIONS[value] || DICE_FACE_ROTATIONS[1];
+  el.style.transform = `translateZ(-28px) ${faceRot} rotateX(${extraSpins}deg) rotateY(${extraSpins}deg)`;
+}
+
+function syncStaticDice(elementId, value, color) {
+  const el = document.getElementById(elementId);
+  if (!el) return;
+  el.className = `dice3d-cube dice-${color || 'amarillo'}`;
+  const faceRot = DICE_FACE_ROTATIONS[value] || DICE_FACE_ROTATIONS[1];
+  const currentSpins = app.diceSpinCount * 720;
+  el.style.transform = `translateZ(-28px) ${faceRot} rotateX(${currentSpins}deg) rotateY(${currentSpins}deg)`;
+}
+
+function setBoardSkin(skin) {
+  app.boardSkin = skin || ORIGINAL_ASSETS.boardUrl;
+  try {
+    localStorage.setItem(SAVED_BOARD_KEY, app.boardSkin);
+  } catch {}
+  app.board2d?.setBoardSkin(app.boardSkin);
+  app.board3d?.setBoardSkin(app.boardSkin);
+}
+
+function getBoardSkinName() {
+  if (app.boardSkin === ORIGINAL_ASSETS.boardUrl) return 'Original (Héroes del Portal)';
+  if (app.boardSkin === 'vector') return 'Arcano Vectorial';
+  return 'Personalizado (Imagen cargada)';
+}
+
+// --- SOCKET.IO ---
+function ensureSocket() {
+  if (app.socket) return app.socket;
+  app.socket = io(SERVER_URL || undefined, { transports: ['websocket', 'polling'] });
+  app.socket.on('connect', () => {
+    app.mySocketId = app.socket.id;
+  });
+  app.socket.on('room:update', ({ room, events = [] }) => {
+    app.room = room;
+    app.gameState = room.gameState;
+    handleEventsAudioAndFX(events);
+
+    if (app.role === 'controller') {
+      app.screen = 'controller';
+      render();
+      return;
+    }
+
+    if (room.status === 'playing') {
+      if (app.screen !== 'game') {
+        app.screen = 'game';
+        app.gameShellMounted = false;
+      }
+      render();
+    } else {
+      if (app.screen === 'game') destroyRenderers();
+      app.screen = 'lobby';
+      render();
+    }
+  });
+
+  // Recepción del Puntero Wii Remote en la pantalla TV
+  app.socket.on('tv:pointer', ({ x, y, active, color, name }) => {
+    let cursor = document.getElementById('wii-cursor');
+    if (!active) {
+      if (cursor) cursor.remove();
+      return;
+    }
+    if (!cursor) {
+      cursor = document.createElement('div');
+      cursor.id = 'wii-cursor';
+      cursor.className = 'wii-cursor';
+      cursor.innerHTML = `<span class="wii-cursor-label" id="wii-cursor-label"></span>`;
+      document.body.appendChild(cursor);
+    }
+    const theme = COLOR_THEMES[color] || COLOR_THEMES.amarillo;
+    cursor.style.setProperty('--wii-color', theme.light);
+    cursor.style.setProperty('--wii-glow', theme.glow);
+    cursor.style.left = `${x}%`;
+    cursor.style.top = `${y}%`;
+    const lbl = document.getElementById('wii-cursor-label');
+    if (lbl) lbl.textContent = name || 'Remote';
+  });
+
+  app.socket.on('tv:pointerClick', ({ x, y }) => {
+    const px = (x / 100) * window.innerWidth;
+    const py = (y / 100) * window.innerHeight;
+    const cursor = document.getElementById('wii-cursor');
+    if (cursor) {
+      cursor.classList.add('clicking');
+      setTimeout(() => cursor.classList.remove('clicking'), 140);
+    }
+    const el = document.elementFromPoint(px, py);
+    if (!el) return;
+    // Disparar pointerdown/pointerup (para canvas 3D) y click (para botones/fichas 2D)
+    const opts = { bubbles: true, cancelable: true, clientX: px, clientY: py, pointerId: 1 };
+    el.dispatchEvent(new PointerEvent('pointerdown', opts));
+    el.dispatchEvent(new PointerEvent('pointerup', opts));
+    if (typeof el.click === 'function') el.click();
+  });
+
+  return app.socket;
+}
+
+async function generateRoomQr(code, roomMode) {
+  let baseUrl = window.location.origin;
+  try {
+    if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+      const res = await fetch('/api/network-info');
+      const info = await res.json();
+      if (info.lanIp && info.lanIp !== 'localhost') {
+        const currentPort = window.location.port || info.port;
+        baseUrl = `${window.location.protocol}//${info.lanIp}:${currentPort}`;
+      }
+    }
+    const roleParam = roomMode.startsWith('tv') ? 'controller' : 'player';
+    app.joinUrl = `${baseUrl}/?room=${code}&role=${roleParam}`;
+    const qrRes = await fetch(`/api/qr?url=${encodeURIComponent(app.joinUrl)}`);
+    const qrJson = await qrRes.json();
+    app.qrDataUrl = qrJson.dataUrl || '';
+  } catch {
+    app.joinUrl = `${baseUrl}/?room=${code}`;
+    app.qrDataUrl = '';
+  }
+}
+
+function handleEventsAudioAndFX(events = []) {
+  for (const ev of events) {
+    if (ev.type === 'dice_rolled') {
+      playSound('dice');
+      requestAnimationFrame(() => {
+        animateSpinningDice('sidebar-dice3d', ev.value, ev.color);
+        animateSpinningDice('ctrl-dice3d', ev.value, ev.color);
+      });
+      if (app.board3d && app.viewMode === '3d') {
+        app.board3d.triggerDiceRoll(ev.value, ev.color);
+      }
+      if (navigator.vibrate) navigator.vibrate(45);
+    } else if (ev.type === 'pawn_moved') {
+      playSound(ev.summoned ? 'summon' : 'move');
+    } else if (ev.type === 'portal_enter' || ev.type === 'portal_exit') {
+      playSound('portal');
+    } else if (ev.type === 'capture') {
+      playSound('capture');
+      if (navigator.vibrate) navigator.vibrate([80, 40, 120]);
+    } else if (ev.type === 'shield_blocked' || ev.type === 'shield_activated') {
+      playSound('shield');
+    } else if (ev.type === 'triple_six' || ev.type === 'nexus_full') {
+      playSound('penalty');
+    } else if (ev.type === 'pawn_finished') {
+      playSound('goal');
+    } else if (ev.type === 'level_up') {
+      playSound('level_up');
+    } else if (ev.type === 'level_down') {
+      playSound('level_down');
+    } else if (ev.type === 'winner') {
+      playSound('winner');
+    }
+  }
+}
+
+function getMyAssignedColor() {
+  if (!app.room || !app.mySocketId) return null;
+  for (const c of PLAYER_COLORS) {
+    if (app.room.seats[c]?.socketId === app.mySocketId) return c;
+  }
+  return null;
+}
+
+function crestBadgeHTML(color) {
+  const t = COLOR_THEMES[color] || COLOR_THEMES.amarillo;
+  return `<span class="crest-badge" style="--c-hex:${t.hex};--c-light:${t.light}">${t.crest}</span>`;
+}
+
+function canControlCurrentTurn() {
+  const st = app.gameState;
+  if (!st || st.winner) return false;
+  const activeColor = getCurrentPlayerColor(st);
+  if (st.playerIsNpc[activeColor]) return false;
+  if (app.transport === 'local') return true;
+  if (!app.room) return false;
+
+  // La pantalla TV también puede controlar dados y fichas en cualquier modo TV
+  if (app.role === 'tv') return true;
+
+  if (app.room.roomMode === 'tv-shared') {
+    return app.role === 'controller' || app.mySocketId === app.room.hostSocketId;
+  }
+  const seat = app.room.seats[activeColor];
+  if (seat?.socketId === app.mySocketId) return true;
+  if (!seat?.socketId && app.mySocketId === app.room.hostSocketId) return true;
+  return false;
+}
+
+function dispatchAction(type, payload = {}) {
+  if (app.transport === 'online') {
+    app.socket?.emit(`game:${type}`, payload);
+    return;
+  }
+  if (!app.gameState) return;
+  let res;
+  if (type === 'roll') res = rollDice(app.gameState);
+  else if (type === 'selectPawn') res = selectPawn(app.gameState, payload.pawnId);
+  else if (type === 'strategic') res = chooseStrategicOption(app.gameState, payload.choice);
+  else if (type === 'portalDecision') res = resolvePortalDecision(app.gameState, payload.usePortal);
+  else if (type === 'entryDecision') res = resolveEntryDecision(app.gameState, payload.enterMeta);
+  else if (type === 'activateShield') res = activateShield(app.gameState, payload.pawnId);
+  else if (type === 'forceEndTurn') res = forceEndTurn(app.gameState);
+
+  if (res && !res.error) {
+    handleEventsAudioAndFX(res.events);
+    updateGameUI();
+    scheduleLocalNpc();
+  }
+}
+
+function scheduleLocalNpc() {
+  clearTimeout(app.localNpcTimer);
+  const st = app.gameState;
+  if (app.transport !== 'local' || !st || st.winner) return;
+  const activeColor = getCurrentPlayerColor(st);
+  if (!st.playerIsNpc[activeColor]) return;
+
+  if (st.phase === 'waiting_roll') {
+    app.localNpcTimer = setTimeout(() => {
+      const res = rollDice(app.gameState);
+      handleEventsAudioAndFX(res.events);
+      updateGameUI();
+      scheduleLocalNpc();
+    }, 1000);
+  } else if (st.phase === 'selecting_pawn') {
+    app.localNpcTimer = setTimeout(() => {
+      const pawnId = chooseNpcPawnId(app.gameState);
+      if (pawnId) {
+        const res = selectPawn(app.gameState, pawnId);
+        handleEventsAudioAndFX(res.events);
+        updateGameUI();
+        scheduleLocalNpc();
+      }
+    }, 1150);
+  }
+}
+
+function destroyPortalBackdrop() {
+  if (app.portalBackdrop) {
+    app.portalBackdrop.destroy();
+    app.portalBackdrop = null;
+  }
+}
+
+function destroyRenderers() {
+  clearTimeout(app.localNpcTimer);
+  destroyPortalBackdrop();
+  if (app.board2d) {
+    app.board2d.destroy();
+    app.board2d = null;
+  }
+  if (app.board3d) {
+    app.board3d.destroy();
+    app.board3d = null;
+  }
+  app.gameShellMounted = false;
+}
+
+function toggle2D3D() {
+  playSound('click');
+  app.viewMode = app.viewMode === '2d' ? '3d' : '2d';
+  applyViewMode();
+}
+
+function applyViewMode() {
+  const viewport = document.getElementById('board-viewport');
+  const layer2d = document.getElementById('layer-2d');
+  const layer3d = document.getElementById('layer-3d');
+  const camPresets = document.getElementById('camera-presets');
+  const toggleBtn = document.getElementById('btn-toggle-3d');
+  if (!viewport || !layer2d || !layer3d) return;
+
+  const is3d = app.viewMode === '3d';
+  viewport.classList.toggle('is-3d', is3d);
+  layer2d.classList.toggle('hidden', is3d);
+  layer3d.classList.toggle('hidden', !is3d);
+  if (camPresets) camPresets.classList.toggle('hidden', !is3d);
+  if (toggleBtn) toggleBtn.innerHTML = is3d ? t('view2d') : t('view3d');
+
+  if (is3d) {
+    if (!app.board3d) {
+      app.board3d = new Board3DRenderer(
+        layer3d,
+        (pawnId) => handleBoardPawnClick(pawnId),
+        app.boardSkin
+      );
+    }
+    app.board3d.resume();
+    app.board3d.renderState(app.gameState, canControlCurrentTurn());
+  } else {
+    app.board3d?.pause();
+    app.board2d?.renderState(app.gameState, canControlCurrentTurn());
+  }
+}
+
+function handleBoardPawnClick(pawnId) {
+  if (app.shieldSelecting) {
+    app.shieldSelecting = false;
+    dispatchAction('activateShield', { pawnId });
+    return;
+  }
+  dispatchAction('selectPawn', { pawnId });
+}
+
+function formatCodicia(val = 0) {
+  if (val > 0) return `<span class="codicia-pos">+$${val}</span>`;
+  if (val < 0) return `<span class="codicia-neg">-$${Math.abs(val)}</span>`;
+  return `<span>$0</span>`;
+}
+
+function renderLanguageModal(targetEl) {
+  const close = () => {
+    targetEl.innerHTML = '';
+  };
+  targetEl.innerHTML = `
+    <div class="modal-overlay">
+      <div class="modal-card liquid-glass" style="text-align:left;">
+        <div class="modal-header-row">
+          <h3 class="font-display" style="color:var(--brand-gold-light)">🌐 ${t('language')}</h3>
+          <button class="btn btn-sm" id="lang-close">✕</button>
+        </div>
+        <div class="lang-grid">
+          ${LANGUAGES.map(
+            (l) => `
+              <button class="pill-toggle ${getLang() === l.code ? 'active' : ''}" data-pick-lang="${l.code}" style="justify-content:flex-start;">
+                ${l.flag} ${l.label}
+              </button>
+            `
+          ).join('')}
+        </div>
+      </div>
+    </div>
+  `;
+  attachBackdropClose(targetEl, close);
+  document.getElementById('lang-close').onclick = close;
+  targetEl.querySelectorAll('[data-pick-lang]').forEach((b) => {
+    b.onclick = () => {
+      playSound('click');
+      setLang(b.dataset.pickLang);
+      close();
+      render();
+    };
+  });
+}
+
+function attachBackdropClose(targetEl, onClose) {
+  targetEl.querySelector('.modal-overlay')?.addEventListener('click', (e) => {
+    if (e.target.classList.contains('modal-overlay')) {
+      onClose();
+    }
+  });
+}
+
+// --- MODALES COMPARTIDOS (TABLERO, REGLAS, UNIRSE RÁPIDO) ---
+function renderBoardPickerModal(targetEl, onDone = null) {
+  const isOriginal = app.boardSkin === ORIGINAL_ASSETS.boardUrl;
+  const isVector = app.boardSkin === 'vector';
+  const isCustom = !isOriginal && !isVector;
+
+  const closeModal = () => {
+    app.showBoardModal = false;
+    targetEl.innerHTML = '';
+    onDone?.();
+  };
+
+  targetEl.innerHTML = `
+    <div class="modal-overlay">
+      <div class="modal-card liquid-glass" style="text-align:left;">
+        <div class="modal-header-row">
+          <h3 class="font-display" style="color:var(--brand-gold-light)">Seleccionar o Cargar Tablero</h3>
+          <button class="btn btn-sm" id="btn-close-board-top" aria-label="Cerrar">✕</button>
+        </div>
+        <p style="font-size:0.88rem;color:var(--label-secondary);">
+          El tablero elegido se proyecta automáticamente tanto en <strong>2D</strong> como en <strong>3D</strong>.
+        </p>
+        <div class="pill-row">
+          <button class="pill-toggle ${isOriginal ? 'active' : ''}" id="skin-original">Original (Héroes del Portal)</button>
+          <button class="pill-toggle ${isVector ? 'active' : ''}" id="skin-vector">Vectorial Limpio</button>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">
+          <label style="font-size:0.84rem;font-weight:600;color:var(--label-secondary);">Subir imagen desde tu dispositivo</label>
+          <input type="file" id="skin-file-input" accept="image/*" class="input-field" style="padding:8px;" />
+        </div>
+        <div style="display:flex;gap:8px;">
+          <input type="url" id="skin-url-input" class="input-field" placeholder="O pega URL de imagen..." value="${isCustom && app.boardSkin.startsWith('http') ? app.boardSkin : ''}" style="flex:1;" />
+          <button class="btn btn-sm" id="skin-url-apply">Aplicar</button>
+        </div>
+        <button class="btn" id="btn-open-board-builder">🛠️ Abrir Taller de Tableros (ensamblar por partes)</button>
+        <button class="btn btn-primary" id="btn-close-board-modal" style="margin-top:4px;">Listo</button>
+      </div>
+    </div>
+  `;
+
+  attachBackdropClose(targetEl, closeModal);
+  document.getElementById('btn-close-board-top').onclick = closeModal;
+
+  document.getElementById('skin-original').onclick = () => {
+    playSound('click');
+    setBoardSkin(ORIGINAL_ASSETS.boardUrl);
+    renderBoardPickerModal(targetEl, onDone);
+  };
+  document.getElementById('skin-vector').onclick = () => {
+    playSound('click');
+    setBoardSkin('vector');
+    renderBoardPickerModal(targetEl, onDone);
+  };
+  document.getElementById('skin-file-input').onchange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        playSound('summon');
+        setBoardSkin(reader.result);
+        renderBoardPickerModal(targetEl, onDone);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+  document.getElementById('skin-url-apply').onclick = () => {
+    const url = document.getElementById('skin-url-input').value.trim();
+    if (url) {
+      playSound('summon');
+      setBoardSkin(url);
+      renderBoardPickerModal(targetEl, onDone);
+    }
+  };
+  document.getElementById('btn-open-board-builder').onclick = () => {
+    playSound('click');
+    openBoardBuilderModal(targetEl, (dataUrl) => {
+      app.showBoardModal = false;
+      setBoardSkin(dataUrl);
+      onDone?.();
+    });
+  };
+  document.getElementById('btn-close-board-modal').onclick = () => {
+    app.showBoardModal = false;
+    targetEl.innerHTML = '';
+    onDone?.();
+  };
+}
+
+function renderRulesModal(targetEl) {
+  const abilitiesRows = Object.entries(EPIC_ABILITIES)
+    .map(
+      ([name, ab]) =>
+        `<li><strong>${ab.icon} ${name}</strong> (${ab.uses === Infinity ? '∞ usos' : `${ab.uses} usos`}): ${ab.desc}</li>`
+    )
+    .join('');
+
+  const closeRules = () => {
+    app.showRulesModal = false;
+    targetEl.innerHTML = '';
+  };
+
+  targetEl.innerHTML = `
+    <div class="modal-overlay">
+      <div class="modal-card liquid-glass" style="max-width:640px;text-align:left;max-height:88vh;overflow-y:auto;">
+        <div class="modal-header-row" style="position:sticky;top:0;background:rgba(18,20,29,0.92);padding:4px 0 8px;z-index:2;">
+          <h2 class="font-display" style="color:var(--brand-gold-light);font-size:1.35rem;">📜 Grimorio de Reglas</h2>
+          <button class="btn btn-sm" id="btn-close-rules-top" aria-label="Cerrar grimorio">✕</button>
+        </div>
+
+        <div style="font-size:0.88rem;color:var(--label-secondary);line-height:1.6;display:flex;flex-direction:column;gap:12px;">
+          <div>
+            <h4 class="font-display" style="color:var(--label-primary);margin-bottom:4px;">1. Objetivo e Inicio</h4>
+            <p>Sé el primer invocador en llevar todas tus fichas desde tu base hasta la <strong>Meta Final</strong> en el centro del tablero (o logra 11 capturas en Modo Dominación). El orden de inicio se sortea automáticamente y se avanza alrededor del tablero.</p>
+          </div>
+
+          <div>
+            <h4 class="font-display" style="color:var(--label-primary);margin-bottom:4px;">2. Movimiento, Turnos Extra y Penalización</h4>
+            <ul style="padding-left:18px;display:flex;flex-direction:column;gap:4px;">
+              <li><strong>Invocar desde Base:</strong> necesitas sacar <strong>1 o 6</strong> (también <strong>3</strong> con <em>Invocador Maestro</em> o <strong>5</strong> con <em>Progreso Nv.1</em>).</li>
+              <li><strong>Turno Extra:</strong> obtienes un turno extra al sacar <strong>6</strong> o al <strong>capturar</strong> una ficha enemiga.</li>
+              <li><strong>Penalización Triple 6:</strong> si sacas tres 6 seguidos, tu última ficha movida regresa a la base y vuelves a tirar.</li>
+              <li><strong>Barricadas:</strong> 3 fichas en una misma casilla forman una barricada infranqueable.</li>
+            </ul>
+          </div>
+
+          <div>
+            <h4 class="font-display" style="color:var(--label-primary);margin-bottom:4px;">3. Capturas y Casillas Seguras</h4>
+            <ul style="padding-left:18px;display:flex;flex-direction:column;gap:4px;">
+              <li>Si caes en una casilla ocupada por <strong>1 ficha enemiga</strong>, la comes y regresa a su base (ganas turno extra).</li>
+              <li><strong>Casillas Seguras:</strong> no puedes capturar enemigos que estén en su <em>casilla de inicio (★)</em> o en su <em>casilla de entrada a la meta (◆)</em>.</li>
+            </ul>
+          </div>
+
+          <div>
+            <h4 class="font-display" style="color:var(--label-primary);margin-bottom:4px;">4. Portales y el Nexo Central</h4>
+            <ul style="padding-left:18px;display:flex;flex-direction:column;gap:4px;">
+              <li>Para entrar a un portal necesitas estar sobre él y sacar <strong>1 o 6</strong> (o usar <em>El Loco de los Portales</em>).</li>
+              <li>Tu ficha viaja al <strong>Nexo Central</strong> (máximo 3 fichas; si hay 1 enemigo dentro, puedes comerlo).</li>
+              <li>En un turno posterior, con <strong>1 o 6</strong>, sales por el <strong>portal vinculado</strong> al otro lado del tablero.</li>
+            </ul>
+          </div>
+
+          <div>
+            <h4 class="font-display" style="color:var(--label-primary);margin-bottom:4px;">5. Camino Final y Rebote</h4>
+            <p>Al pasar por tu casilla de entrada (◆) puedes elegir entrar a tu camino final de 5 casillas o seguir dando la vuelta. Debes llegar con el <strong>número exacto</strong>; si te pasas, <strong>rebotas</strong> (y si el rebote supera el inicio del camino final, regresas al camino general).</p>
+          </div>
+
+          <div>
+            <h4 class="font-display" style="color:var(--label-primary);margin-bottom:4px;">6. Pactos Arcanos (Modos de Juego)</h4>
+            <ul style="padding-left:18px;display:flex;flex-direction:column;gap:5px;">
+              <li><strong>⚔️ Épico:</strong> cada jugador elige una de las 6 habilidades únicas:<br/>
+                <ul style="padding-left:16px;margin-top:4px;">${abilitiesRows}</ul>
+              </li>
+              <li><strong>💰 Codicia:</strong> cada captura suma el valor de ficha como deuda/ganancia. <em>Banquete del Ganador:</em> al ganar, el vencedor captura automáticamente todas las fichas enemigas activas en el tablero.</li>
+              <li><strong>🔥 Dominación:</strong> gana instantáneamente el primer jugador que alcance <strong>11 capturas</strong>.</li>
+              <li><strong>📈 Progreso (Dinámico):</strong> depende del avance de tu <strong>ficha más adelantada activa en el tablero</strong>:
+                <ul style="padding-left:16px;margin-top:4px;">
+                  <li><strong>Nivel 1 (≥ 25%):</strong> puedes sacar fichas de base con un <strong>5</strong>.</li>
+                  <li><strong>Nivel 2 (≥ 50%):</strong> desbloqueas el <strong>🛡️ Escudo Arcano</strong> para proteger una ficha.</li>
+                  <li><strong>Nivel 3 (≥ 75%):</strong> <strong>Sin Rebote</strong> — entras a la meta aunque te sobren pasos.</li>
+                  <li><em>¡Cuidado!</em> Si te comen tu ficha líder <strong>o si esa ficha corona la meta</strong>, tu porcentaje se recalcula con tus fichas restantes en tablero y <strong>puedes perder el nivel</strong>.</li>
+                </ul>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <button class="btn btn-primary" id="btn-close-rules" style="margin-top:6px;">Cerrar Grimorio</button>
+      </div>
+    </div>
+  `;
+  attachBackdropClose(targetEl, closeRules);
+  document.getElementById('btn-close-rules-top').onclick = closeRules;
+  document.getElementById('btn-close-rules').onclick = closeRules;
+}
+
+function joinRoomByCode(code, name, role) {
+  const cleanCode = String(code || '').trim().toUpperCase();
+  const cleanName = String(name || 'Jugador').trim() || 'Jugador';
+  if (cleanCode.length < 4) {
+    alert('Escribe el código de 4 letras de la sala.');
+    return;
+  }
+  app.playerName = cleanName;
+  app.transport = 'online';
+  app.role = role;
+  const socket = ensureSocket();
+  socket.emit('room:join', { code: cleanCode, role, playerName: cleanName }, (res) => {
+    if (!res?.ok) {
+      alert(res?.error || 'No se pudo unir a la sala.');
+      return;
+    }
+    app.showQuickJoinModal = false;
+    app.room = res.room;
+    app.gameState = res.room.gameState;
+    app.mySocketId = res.socketId;
+    if (role === 'controller') app.screen = 'controller';
+    else if (res.room.status === 'playing') app.screen = 'game';
+    else app.screen = 'lobby';
+    render();
+  });
+}
+
+function renderQuickJoinModal(targetEl) {
+  targetEl.innerHTML = `
+    <div class="modal-overlay">
+      <div class="modal-card liquid-glass" style="text-align:left;">
+        <h3 class="font-display" style="color:var(--brand-gold-light)">Conectar por Código</h3>
+        <p style="font-size:0.86rem;color:var(--label-secondary);">Únete a una sala Online o conecta este teléfono como mando para una TV.</p>
+        <input class="input-field" id="qj-name" placeholder="Tu nombre" maxlength="16" value="${app.playerName}" />
+        <input class="input-field input-code" id="qj-code" placeholder="CÓDIGO" maxlength="4" style="width:100%;" />
+        <button class="btn btn-primary" id="qj-controller">Conectar como Mando de Teléfono</button>
+        <button class="btn" id="qj-player">Unirse con Tablero Completo</button>
+        <button class="btn btn-sm" id="qj-close">Cancelar</button>
+      </div>
+    </div>
+  `;
+  document.getElementById('qj-controller').onclick = () =>
+    joinRoomByCode(document.getElementById('qj-code').value, document.getElementById('qj-name').value, 'controller');
+  document.getElementById('qj-player').onclick = () =>
+    joinRoomByCode(document.getElementById('qj-code').value, document.getElementById('qj-name').value, 'player');
+  document.getElementById('qj-close').onclick = () => {
+    app.showQuickJoinModal = false;
+    targetEl.innerHTML = '';
+  };
+}
+
+// --- PANTALLA PRINCIPAL CON PORTAL 3D ANIMADO + FLOATING LIQUID GLASS TAB BAR ---
+function renderHome() {
+  destroyRenderers();
+  let tabContent = '';
+
+  if (app.homeTab === 'inicio') {
+    tabContent = `
+      <section class="home-center-stage">
+        <h1 class="home-title-hero">HÉROES DEL PORTAL</h1>
+        <div class="home-variation-kicker">Una variación de</div>
+        <div class="home-version-tag">No Te Enojes y Parchís</div>
+        <div class="dnd-hero-actions" style="justify-content:center;margin-top:12px;">
+          <button class="neu-start-btn" id="btn-go-local">${t('startPlaying')}</button>
+        </div>
+        <p class="home-subtitle-hero">${t('subtitle')}</p>
+      </section>
+    `;
+  } else if (app.homeTab === 'online') {
+    tabContent = `
+      <section class="dnd-hero" style="padding:26px;">
+        <div class="dnd-hero-eyebrow">Salas en Tiempo Real</div>
+        <h2 class="dnd-hero-title" style="font-size:2rem;">Multijugador Online</h2>
+        <p class="dnd-hero-sub" style="margin-bottom:0;">Cada jugador ve el tablero 2D/3D en su dispositivo y controla sus propios turnos.</p>
+      </section>
+
+      <div class="ios-section-label">CREAR NUEVA SALA</div>
+      <div class="ios-group">
+        <div class="ios-row" style="cursor:default;">
+          <div class="ios-row-icon">${ICONS.online}</div>
+          <div class="ios-row-body">
+            <div class="ios-row-title">Tu nombre de invocador</div>
+            <div style="margin-top:8px;display:flex;gap:10px;flex-wrap:wrap;">
+              <input class="input-field" id="online-name" value="${app.playerName}" maxlength="16" style="flex:1;min-width:160px;" />
+              <button class="neu-btn" id="btn-create-online">${t('createOnline')}</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ios-section-label">UNIRSE CON CÓDIGO</div>
+      <div class="ios-group">
+        <div class="ios-row" style="cursor:default;">
+          <div class="ios-row-icon">${ICONS.phone}</div>
+          <div class="ios-row-body">
+            <div class="ios-row-title">Código de sala (4 letras)</div>
+            <div style="margin-top:8px;display:flex;gap:10px;flex-wrap:wrap;">
+              <input class="input-field input-code" id="online-code" placeholder="XXXX" maxlength="4" />
+              <button class="btn" id="btn-join-online">Entrar con Tablero</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  } else if (app.homeTab === 'tv') {
+    tabContent = `
+      <section class="dnd-hero" style="padding:26px;">
+        <div class="dnd-hero-eyebrow">Pantalla Grande + Teléfonos</div>
+        <h2 class="dnd-hero-title" style="font-size:2rem;">TV y Remote</h2>
+        <p class="dnd-hero-sub" style="margin-bottom:0;">Abre el tablero en tu TV o conecta este teléfono como control remoto para tirar los dados.</p>
+      </section>
+
+      <div class="ios-section-label">ABRIR EN ESTA PANTALLA (MODO TV)</div>
+      <div class="ios-group">
+        <button class="ios-row" id="btn-tv-create-ind">
+          <div class="ios-row-icon">${ICONS.tv}</div>
+          <div class="ios-row-body">
+            <div class="ios-row-title">TV — Cada jugador con su teléfono</div>
+            <div class="ios-row-sub">Escanean el QR y cada quien controla su color (también controlable desde la TV)</div>
+          </div>
+          <span class="ios-chevron">›</span>
+        </button>
+        <button class="ios-row" id="btn-tv-create-shared">
+          <div class="ios-row-icon">${ICONS.phone}</div>
+          <div class="ios-row-body">
+            <div class="ios-row-title">TV — Un solo teléfono para todos</div>
+            <div class="ios-row-sub">Un único celular sirve como mando compartido que van pasando turno a turno</div>
+          </div>
+          <span class="ios-chevron">›</span>
+        </button>
+      </div>
+
+      <div class="ios-section-label">CONECTAR ESTE TELÉFONO COMO REMOTE</div>
+      <div class="ios-group">
+        <div class="ios-row" style="cursor:default;">
+          <div class="ios-row-icon">${ICONS.phone}</div>
+          <div class="ios-row-body">
+            <div class="ios-row-title">Unirse a una TV por código</div>
+            <div style="margin-top:8px;display:flex;gap:10px;flex-wrap:wrap;">
+              <input class="input-field" id="remote-name" placeholder="Tu nombre" maxlength="16" value="${app.playerName}" style="flex:1;min-width:130px;" />
+              <input class="input-field input-code" id="remote-code" placeholder="CÓDIGO" maxlength="4" />
+              <button class="neu-btn" id="btn-join-remote">${t('connectRemote')}</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  } else if (app.homeTab === 'ajustes') {
+    const langMeta = getLangMeta();
+    tabContent = `
+      <h2 class="font-display" style="font-size:1.85rem;color:var(--brand-gold-light);padding:0 6px;">${t('settingsTitle')}</h2>
+
+      <div class="ios-section-label">${t('language').toUpperCase()}</div>
+      <div class="ios-group">
+        <button class="ios-row" id="set-language">
+          <div class="ios-row-icon">${ICONS.online}</div>
+          <div class="ios-row-body">
+            <div class="ios-row-title">${t('language')}</div>
+            <div class="ios-row-sub">${langMeta.flag} ${langMeta.label} — ${t('languageSub')}</div>
+          </div>
+          <span class="ios-chevron">›</span>
+        </button>
+      </div>
+
+      <div class="ios-section-label">APARIENCIA Y TABLERO</div>
+      <div class="ios-group">
+        <button class="ios-row" id="set-board">
+          <div class="ios-row-icon">${ICONS.palette}</div>
+          <div class="ios-row-body">
+            <div class="ios-row-title">Tablero activo</div>
+            <div class="ios-row-sub">${getBoardSkinName()} — carga tu propia imagen o cambia estilo</div>
+          </div>
+          <span class="ios-chevron">›</span>
+        </button>
+        <button class="ios-row" id="set-board-builder">
+          <div class="ios-row-icon">${ICONS.cube}</div>
+          <div class="ios-row-body">
+            <div class="ios-row-title">Taller de Tableros</div>
+            <div class="ios-row-sub">Ensambla tu tablero subiendo casillas, portales, nexo y bases con guías</div>
+          </div>
+          <span class="ios-chevron">›</span>
+        </button>
+        <button class="ios-row" id="set-default-view">
+          <div class="ios-row-icon">${ICONS.cube}</div>
+          <div class="ios-row-body">
+            <div class="ios-row-title">Vista predeterminada al iniciar</div>
+            <div class="ios-row-sub">Actual: ${app.viewMode === '3d' ? '3D Interactivo (Three.js)' : '2D Clásico'}</div>
+          </div>
+          <span class="ios-chevron">›</span>
+        </button>
+      </div>
+
+      <div class="ios-section-label">AUDIO Y SENSACIONES</div>
+      <div class="ios-group">
+        <button class="ios-row" id="set-music">
+          <div class="ios-row-icon">${ICONS.sound}</div>
+          <div class="ios-row-body">
+            <div class="ios-row-title">Música misteriosa del menú</div>
+            <div class="ios-row-sub">Melodía tranquila de arpa inspirada en Zelda y Final Fantasy</div>
+          </div>
+          <div class="ios-switch ${!isMusicMuted() ? 'on' : ''}"></div>
+        </button>
+        <button class="ios-row" id="set-audio">
+          <div class="ios-row-icon">${ICONS.sound}</div>
+          <div class="ios-row-body">
+            <div class="ios-row-title">Efectos de sonido RPG</div>
+            <div class="ios-row-sub">Dados, capturas, portales, subida de nivel y fanfarria</div>
+          </div>
+          <div class="ios-switch ${!isMuted() ? 'on' : ''}"></div>
+        </button>
+        <button class="ios-row" id="set-shake">
+          <div class="ios-row-icon">${ICONS.phone}</div>
+          <div class="ios-row-body">
+            <div class="ios-row-title">Agitar teléfono para tirar</div>
+            <div class="ios-row-sub">Activa el sensor de movimiento al usar el Modo Mando</div>
+          </div>
+          <div class="ios-switch ${app.shakeEnabled ? 'on' : ''}"></div>
+        </button>
+      </div>
+
+      <div class="ios-section-label">GRIMORIO Y FICHAS PERSONALIZADAS</div>
+      <div class="ios-group">
+        <button class="ios-row" id="set-rules">
+          <div class="ios-row-icon">${ICONS.book}</div>
+          <div class="ios-row-body">
+            <div class="ios-row-title">Grimorio de Reglas</div>
+            <div class="ios-row-sub">Habilidades Épicas, Codicia, Dominación, Progreso y Portales</div>
+          </div>
+          <span class="ios-chevron">›</span>
+        </button>
+        <div class="ios-row" style="cursor:default;">
+          <div class="ios-row-icon">${ICONS.folder}</div>
+          <div class="ios-row-body">
+            <div class="ios-row-title">Fichas PNG circulares locales</div>
+            <div class="ios-row-sub" style="word-break:break-all;">public/assets/pawns/ (morado.png, azul.png, verde.png, amarillo.png)</div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  appEl.innerHTML = `
+    <div class="portal-css-stage" aria-hidden="true">
+      <div class="portal-blob"></div>
+      <div class="portal-blob"></div>
+      <div class="portal-blob"></div>
+      <div class="portal-blob"></div>
+      <div class="portal-blob"></div>
+      <div id="portal-cube-canvas" class="portal-cube-canvas"></div>
+      <div class="portal-css-vignette"></div>
+    </div>
+    <div class="app-shell">
+      <div class="shell-inner">
+        ${tabContent}
+      </div>
+    </div>
+
+    <nav class="floating-dock-wrap" aria-label="Navegación principal">
+      <div class="liquid-tabbar">
+        <button class="dock-tab ${app.homeTab === 'inicio' ? 'active' : ''}" data-tab="inicio">
+          ${ICONS.home}<span>${t('tabHome')}</span>
+        </button>
+        <button class="dock-tab ${app.homeTab === 'online' ? 'active' : ''}" data-tab="online">
+          ${ICONS.online}<span>${t('tabOnline')}</span>
+        </button>
+        <button class="dock-tab ${app.homeTab === 'tv' ? 'active' : ''}" data-tab="tv">
+          ${ICONS.tv}<span>${t('tabTv')}</span>
+        </button>
+        <button class="dock-tab ${app.homeTab === 'ajustes' ? 'active' : ''}" data-tab="ajustes">
+          ${ICONS.settings}<span>${t('tabSettings')}</span>
+        </button>
+      </div>
+      <button class="dock-detached-btn" id="btn-dock-board" title="Tablero y Taller" aria-label="Cambiar o crear tablero">
+        ${ICONS.palette}
+      </button>
+    </nav>
+
+    <div id="home-modal-root"></div>
+  `;
+
+  // Montar el mismo cubo+octaedro wireframe 3D del Nexo en el centro del portal
+  const cubeEl = document.getElementById('portal-cube-canvas');
+  if (cubeEl) {
+    app.portalBackdrop = new Portal3DBackdrop(cubeEl);
+  }
+
+  // Eventos de la barra inferior Liquid Glass
+  document.querySelectorAll('[data-tab]').forEach((b) => {
+    b.onclick = () => {
+      playSound('click');
+      app.homeTab = b.dataset.tab;
+      render();
+    };
+  });
+  document.getElementById('btn-dock-board').onclick = () => {
+    playSound('click');
+    renderBoardPickerModal(document.getElementById('home-modal-root'), () => render());
+  };
+
+  // Eventos pestaña Inicio
+  document.getElementById('btn-go-local')?.addEventListener('click', () => {
+    playSound('click');
+    app.transport = 'local';
+    app.role = 'player';
+    app.screen = 'local-setup';
+    render();
+  });
+  document.getElementById('btn-quick-local')?.addEventListener('click', () => {
+    playSound('summon');
+    app.transport = 'local';
+    app.role = 'player';
+    app.gameState = createInitialState(app.localConfig);
+    app.screen = 'game';
+    app.gameShellMounted = false;
+    render();
+    scheduleLocalNpc();
+  });
+  document.getElementById('qc-online')?.addEventListener('click', () => {
+    playSound('click');
+    app.homeTab = 'online';
+    render();
+  });
+  document.getElementById('qc-tv')?.addEventListener('click', () => {
+    playSound('click');
+    app.homeTab = 'tv';
+    render();
+  });
+  document.getElementById('qc-board')?.addEventListener('click', () => {
+    playSound('click');
+    renderBoardPickerModal(document.getElementById('home-modal-root'), () => render());
+  });
+
+  // Eventos pestaña Online
+  document.getElementById('btn-create-online')?.addEventListener('click', () => {
+    playSound('click');
+    const name = document.getElementById('online-name').value.trim() || 'Anfitrión';
+    app.playerName = name;
+    app.transport = 'online';
+    app.role = 'player';
+    const socket = ensureSocket();
+    socket.emit('room:create', { roomMode: 'online', playerName: name }, async (res) => {
+      if (res?.ok) {
+        app.room = res.room;
+        app.mySocketId = res.socketId;
+        await generateRoomQr(res.room.code, 'online');
+        app.screen = 'lobby';
+        render();
+      }
+    });
+  });
+  document.getElementById('btn-join-online')?.addEventListener('click', () =>
+    joinRoomByCode(document.getElementById('online-code').value, document.getElementById('online-name').value, 'player')
+  );
+  document.getElementById('btn-join-ctrl-inline')?.addEventListener('click', () =>
+    joinRoomByCode(document.getElementById('online-code').value, document.getElementById('online-name').value, 'controller')
+  );
+
+  // Eventos pestaña Modo TV
+  const createTvRoom = (mode) => {
+    playSound('click');
+    app.transport = 'online';
+    app.role = 'tv';
+    const socket = ensureSocket();
+    socket.emit('room:create', { roomMode: mode, playerName: 'TV' }, async (res) => {
+      if (res?.ok) {
+        app.room = res.room;
+        app.mySocketId = res.socketId;
+        await generateRoomQr(res.room.code, mode);
+        app.screen = 'lobby';
+        render();
+      }
+    });
+  };
+  document.getElementById('btn-tv-create-ind')?.addEventListener('click', () => createTvRoom('tv-individual'));
+  document.getElementById('btn-tv-create-shared')?.addEventListener('click', () => createTvRoom('tv-shared'));
+  document.getElementById('btn-join-remote')?.addEventListener('click', () =>
+    joinRoomByCode(document.getElementById('remote-code').value, document.getElementById('remote-name').value, 'controller')
+  );
+
+  // Eventos pestaña Ajustes
+  document.getElementById('set-language')?.addEventListener('click', () => {
+    playSound('click');
+    renderLanguageModal(document.getElementById('home-modal-root'));
+  });
+  document.getElementById('set-board')?.addEventListener('click', () => {
+    playSound('click');
+    renderBoardPickerModal(document.getElementById('home-modal-root'), () => render());
+  });
+  document.getElementById('set-board-builder')?.addEventListener('click', () => {
+    playSound('click');
+    openBoardBuilderModal(document.getElementById('home-modal-root'), (dataUrl) => {
+      setBoardSkin(dataUrl);
+      render();
+    });
+  });
+  document.getElementById('set-default-view')?.addEventListener('click', () => {
+    playSound('click');
+    app.viewMode = app.viewMode === '2d' ? '3d' : '2d';
+    try { localStorage.setItem(SAVED_VIEW_KEY, app.viewMode); } catch {}
+    render();
+  });
+  document.getElementById('set-music')?.addEventListener('click', () => {
+    toggleMusic();
+    render();
+  });
+  document.getElementById('set-audio')?.addEventListener('click', () => {
+    toggleMute();
+    render();
+  });
+  document.getElementById('set-shake')?.addEventListener('click', () => {
+    app.shakeEnabled = !app.shakeEnabled;
+    try { localStorage.setItem(SAVED_SHAKE_KEY, String(app.shakeEnabled)); } catch {}
+    render();
+  });
+  document.getElementById('set-rules')?.addEventListener('click', () => {
+    playSound('click');
+    renderRulesModal(document.getElementById('home-modal-root'));
+  });
+}
+
+// --- CONFIGURACIÓN LOCAL ---
+function renderLocalSetup() {
+  const cfg = app.localConfig;
+  const abilityNames = Object.keys(EPIC_ABILITIES);
+
+  appEl.innerHTML = `
+    <div class="panel-page">
+      <div class="topbar">
+        <button class="btn btn-sm" id="btn-back-home">${t('back')}</button>
+        <h2 class="font-display">Héroes del Portal</h2>
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-sm" id="btn-setup-board">${t('board')}</button>
+          <button class="neu-btn" id="btn-start-local">${t('beginMatch')}</button>
+        </div>
+      </div>
+
+      <div class="lobby-grid">
+        <div class="surface-card">
+          <div class="config-group">
+            <div class="section-title">Jugadores</div>
+            <div class="pill-row">
+              ${[2, 3, 4]
+                .map(
+                  (n) =>
+                    `<button class="pill-toggle ${cfg.numPlayers === n ? 'active' : ''}" data-num-players="${n}">${n} Jugadores</button>`
+                )
+                .join('')}
+            </div>
+          </div>
+
+          <div class="config-group">
+            <div class="section-title">Fichas por Jugador</div>
+            <div class="pill-row">
+              ${[3, 4, 5]
+                .map(
+                  (n) =>
+                    `<button class="pill-toggle ${cfg.numPawnsPerPlayer === n ? 'active' : ''}" data-num-pawns="${n}">${n} Fichas</button>`
+                )
+                .join('')}
+            </div>
+          </div>
+
+          <div class="config-group">
+            <div class="section-title">Pactos Arcanos (Modos)</div>
+            <div class="pill-row">
+              ${[
+                ['epic', 'Épico'],
+                ['codicia', 'Codicia'],
+                ['dominacion', 'Dominación (11)'],
+                ['progreso', 'Progreso'],
+              ]
+                .map(
+                  ([key, label]) =>
+                    `<button class="pill-toggle ${cfg.modes[key] ? 'active' : ''}" data-mode="${key}">${label}</button>`
+                )
+                .join('')}
+            </div>
+          </div>
+
+          ${
+            cfg.modes.codicia
+              ? `<div class="config-group">
+                  <div class="section-title">Valor de Ficha (Codicia)</div>
+                  <input type="number" class="input-field" id="local-pawn-value" value="${cfg.pawnValue}" min="1" style="width:120px" />
+                </div>`
+              : ''
+          }
+        </div>
+
+        <div class="surface-card">
+          <div class="section-title">Jugadores, Bots y Habilidades</div>
+          <div class="seats-grid">
+            ${cfg.playerColors
+              .map((color) => {
+                const theme = COLOR_THEMES[color];
+                const isNpc = cfg.playerIsNpc[color];
+                const ab = cfg.playerAbilities[color]?.name || abilityNames[0];
+                return `
+                  <div class="seat-card" style="--seat-color:${theme.hex}">
+                    <div class="seat-header">
+                      <span class="seat-name">${crestBadgeHTML(color)} ${theme.name}</span>
+                      <button class="btn btn-sm" data-toggle-npc="${color}">
+                        ${isNpc ? `${ICONS.bot} ${t('bot')}` : `${ICONS.human} ${t('human')}`}
+                      </button>
+                    </div>
+                    ${
+                      cfg.modes.epic
+                        ? `<select class="seat-select" data-ability-color="${color}">
+                            ${abilityNames
+                              .map((a) => `<option value="${a}" ${a === ab ? 'selected' : ''}>${EPIC_ABILITIES[a].icon} ${a}</option>`)
+                              .join('')}
+                          </select>`
+                        : ''
+                    }
+                  </div>
+                `;
+              })
+              .join('')}
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="setup-modal-root"></div>
+  `;
+
+  document.getElementById('btn-back-home').onclick = () => {
+    app.screen = 'home';
+    render();
+  };
+  document.getElementById('btn-setup-board').onclick = () => {
+    renderBoardPickerModal(document.getElementById('setup-modal-root'));
+  };
+  document.querySelectorAll('[data-num-players]').forEach((b) => {
+    b.onclick = () => {
+      const n = Number(b.dataset.numPlayers);
+      cfg.numPlayers = n;
+      cfg.playerColors = PLAYER_COLORS.slice(0, n);
+      render();
+    };
+  });
+  document.querySelectorAll('[data-num-pawns]').forEach((b) => {
+    b.onclick = () => {
+      cfg.numPawnsPerPlayer = Number(b.dataset.numPawns);
+      render();
+    };
+  });
+  document.querySelectorAll('[data-mode]').forEach((b) => {
+    b.onclick = () => {
+      const k = b.dataset.mode;
+      cfg.modes[k] = !cfg.modes[k];
+      render();
+    };
+  });
+  const pvInput = document.getElementById('local-pawn-value');
+  if (pvInput) {
+    pvInput.onchange = () => {
+      cfg.pawnValue = Math.max(1, parseInt(pvInput.value, 10) || 5);
+    };
+  }
+  document.querySelectorAll('[data-toggle-npc]').forEach((b) => {
+    b.onclick = () => {
+      const c = b.dataset.toggleNpc;
+      cfg.playerIsNpc[c] = !cfg.playerIsNpc[c];
+      render();
+    };
+  });
+  document.querySelectorAll('[data-ability-color]').forEach((sel) => {
+    sel.onchange = () => {
+      cfg.playerAbilities[sel.dataset.abilityColor] = { name: sel.value };
+    };
+  });
+  document.getElementById('btn-start-local').onclick = () => {
+    playSound('summon');
+    app.gameState = createInitialState(cfg);
+    app.screen = 'game';
+    app.gameShellMounted = false;
+    render();
+    scheduleLocalNpc();
+  };
+}
+
+// --- LOBBY ONLINE / MODO TV ---
+function renderLobby() {
+  const room = app.room;
+  if (!room) return renderHome();
+  const cfg = room.config;
+  const isTv = room.roomMode.startsWith('tv');
+  const abilityNames = Object.keys(EPIC_ABILITIES);
+
+  appEl.innerHTML = `
+    <div class="panel-page">
+      <div class="topbar">
+        <button class="btn btn-sm" id="btn-leave-room">← Salir</button>
+        <h2 class="font-display">${isTv ? 'Modo TV — Sala de Espera' : 'Sala Multijugador Online'}</h2>
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-sm" id="btn-lobby-board">🎨 Tablero</button>
+          <button class="btn btn-primary" id="btn-start-online">Iniciar Partida</button>
+        </div>
+      </div>
+
+      <div class="lobby-grid">
+        <div class="surface-card">
+          ${
+            isTv
+              ? `<div class="config-group">
+                  <div class="section-title">Control por Teléfonos</div>
+                  <div class="pill-row">
+                    <button class="pill-toggle ${room.roomMode === 'tv-individual' ? 'active' : ''}" id="btn-tv-ind">
+                      Cada jugador su teléfono
+                    </button>
+                    <button class="pill-toggle ${room.roomMode === 'tv-shared' ? 'active' : ''}" id="btn-tv-shared">
+                      1 Teléfono para todos
+                    </button>
+                  </div>
+                </div>`
+              : ''
+          }
+
+          <div class="config-group">
+            <div class="section-title">Jugadores y Fichas</div>
+            <div class="pill-row">
+              ${[2, 3, 4]
+                .map(
+                  (n) =>
+                    `<button class="pill-toggle ${cfg.numPlayers === n ? 'active' : ''}" data-r-players="${n}">${n} Jug.</button>`
+                )
+                .join('')}
+              ${[3, 4, 5]
+                .map(
+                  (n) =>
+                    `<button class="pill-toggle ${cfg.numPawnsPerPlayer === n ? 'active' : ''}" data-r-pawns="${n}">${n} Fichas</button>`
+                )
+                .join('')}
+            </div>
+          </div>
+
+          <div class="config-group">
+            <div class="section-title">Pactos Arcanos</div>
+            <div class="pill-row">
+              ${[
+                ['epic', 'Épico'],
+                ['codicia', 'Codicia'],
+                ['dominacion', 'Dominación'],
+                ['progreso', 'Progreso'],
+              ]
+                .map(
+                  ([k, lbl]) =>
+                    `<button class="pill-toggle ${cfg.modes[k] ? 'active' : ''}" data-r-mode="${k}">${lbl}</button>`
+                )
+                .join('')}
+            </div>
+          </div>
+
+          <div class="section-title">Asientos</div>
+          <div class="seats-grid">
+            ${cfg.playerColors
+              .map((color) => {
+                const theme = COLOR_THEMES[color];
+                const seat = room.seats[color];
+                const isMine = seat.socketId === app.mySocketId;
+                const ab = cfg.playerAbilities?.[color]?.name || abilityNames[0];
+                return `
+                  <div class="seat-card" style="--seat-color:${theme.hex}">
+                    <div class="seat-header">
+                      <span class="seat-name">${crestBadgeHTML(color)} ${seat.name} ${isMine ? '(Tú)' : ''}</span>
+                      <div style="display:flex;gap:4px">
+                        ${
+                          !isTv && !seat.socketId && !seat.isNpc
+                            ? `<button class="btn btn-sm btn-primary" data-claim="${color}">Elegir</button>`
+                            : ''
+                        }
+                        <button class="btn btn-sm" data-r-npc="${color}">
+                          ${seat.isNpc ? `${ICONS.bot} ${t('bot')}` : seat.connected ? '🟢 Online' : 'Libre'}
+                        </button>
+                      </div>
+                    </div>
+                    ${
+                      cfg.modes.epic
+                        ? `<select class="seat-select" data-r-ab="${color}">
+                            ${abilityNames
+                              .map((a) => `<option value="${a}" ${a === ab ? 'selected' : ''}>${EPIC_ABILITIES[a].icon} ${a}</option>`)
+                              .join('')}
+                          </select>`
+                        : ''
+                    }
+                  </div>
+                `;
+              })
+              .join('')}
+          </div>
+        </div>
+
+        <div class="surface-card qr-panel">
+          <div class="section-title">Conectar Dispositivos</div>
+          <div class="room-code-big">${room.code}</div>
+          ${app.qrDataUrl ? `<img class="qr-img" src="${app.qrDataUrl}" alt="Código QR de la sala" />` : ''}
+          <p style="font-size:0.86rem;color:var(--label-secondary);">
+            ${
+              isTv
+                ? 'Escanea el código QR desde tu teléfono para controlar los dados y movimientos.'
+                : 'Comparte el código o QR para que otros entren desde su dispositivo.'
+            }
+          </p>
+          <code style="font-size:0.78rem;color:var(--brand-gold-light);background:var(--surface-canvas);padding:6px 10px;border-radius:8px;word-break:break-all;">
+            ${app.joinUrl || window.location.origin}
+          </code>
+          <div style="font-size:0.85rem;color:var(--label-secondary);">
+            ${
+              room.controllers?.length
+                ? `📱 ${room.controllers.length} teléfono(s) conectado(s)`
+                : 'Esperando teléfonos...'
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="lobby-modal-root"></div>
+  `;
+
+  document.getElementById('btn-leave-room').onclick = () => {
+    app.socket?.disconnect();
+    app.socket = null;
+    app.room = null;
+    app.screen = 'home';
+    render();
+  };
+  document.getElementById('btn-lobby-board').onclick = () => {
+    renderBoardPickerModal(document.getElementById('lobby-modal-root'));
+  };
+  document.getElementById('btn-start-online').onclick = () => {
+    playSound('summon');
+    app.socket?.emit('room:startGame');
+  };
+  document.getElementById('btn-tv-ind')?.addEventListener('click', async () => {
+    app.socket?.emit('room:updateConfig', { roomMode: 'tv-individual' });
+    await generateRoomQr(room.code, 'tv-individual');
+  });
+  document.getElementById('btn-tv-shared')?.addEventListener('click', async () => {
+    app.socket?.emit('room:updateConfig', { roomMode: 'tv-shared' });
+    await generateRoomQr(room.code, 'tv-shared');
+  });
+  document.querySelectorAll('[data-r-players]').forEach((b) => {
+    b.onclick = () => app.socket?.emit('room:updateConfig', { numPlayers: Number(b.dataset.rPlayers) });
+  });
+  document.querySelectorAll('[data-r-pawns]').forEach((b) => {
+    b.onclick = () => app.socket?.emit('room:updateConfig', { numPawnsPerPlayer: Number(b.dataset.rPawns) });
+  });
+  document.querySelectorAll('[data-r-mode]').forEach((b) => {
+    b.onclick = () => {
+      const k = b.dataset.rMode;
+      app.socket?.emit('room:updateConfig', { modes: { [k]: !cfg.modes[k] } });
+    };
+  });
+  document.querySelectorAll('[data-r-npc]').forEach((b) => {
+    b.onclick = () => {
+      const c = b.dataset.rNpc;
+      app.socket?.emit('room:updateConfig', { npcToggle: { color: c, isNpc: !room.seats[c].isNpc } });
+    };
+  });
+  document.querySelectorAll('[data-r-ab]').forEach((sel) => {
+    sel.onchange = () => {
+      app.socket?.emit('room:updateConfig', { playerAbilities: { [sel.dataset.rAb]: { name: sel.value } } });
+    };
+  });
+  document.querySelectorAll('[data-claim]').forEach((b) => {
+    b.onclick = () => app.socket?.emit('room:claimSeat', { color: b.dataset.claim });
+  });
+}
+
+// --- PANTALLA DE JUEGO (INDICADOR DE TURNO EN LA BARRA SUPERIOR, SIN TAPAR EL TABLERO) ---
+function mountGameShell() {
+  const isTv = app.role === 'tv';
+  appEl.innerHTML = `
+    <div class="game-layout ${isTv ? 'tv-mode' : ''}">
+      <header class="game-topbar liquid-glass">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <button class="btn btn-sm" id="btn-exit-game">← Menú</button>
+          <span class="tag-badge">${app.room ? `SALA ${app.room.code}` : 'LOCAL'}</span>
+        </div>
+
+        <div class="topbar-status-pill" id="topbar-status-pill">
+          <span class="topbar-status-main" id="toast-main"></span>
+          <span class="topbar-status-sub" id="toast-sub"></span>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-sm" id="btn-board-skin">${t('board')}</button>
+          <button class="neu-btn neu-sm" id="btn-toggle-3d">${t('view3d')}</button>
+          <button class="btn btn-sm" id="btn-rules">${t('rules')}</button>
+          <button class="btn btn-sm" id="btn-ingame-settings" aria-label="Ajustes">⚙️</button>
+        </div>
+      </header>
+
+      <main class="board-stage">
+        <div class="board-viewport" id="board-viewport">
+          <div class="layer-2d" id="layer-2d"></div>
+          <div class="layer-3d hidden" id="layer-3d"></div>
+          <div class="camera-presets liquid-glass-clear hidden" id="camera-presets">
+            <button class="btn btn-sm" data-cam="iso">Isométrica</button>
+            <button class="btn btn-sm" data-cam="top">Cenital</button>
+            <button class="btn btn-sm" data-cam="cinema">Cinemática</button>
+          </div>
+        </div>
+      </main>
+
+      <aside class="game-sidebar" id="game-sidebar">
+        <div class="turn-card" id="turn-card"></div>
+        <div class="dice-box" id="dice-box">
+          <div class="dice-stage" id="sidebar-dice-stage" role="button" tabindex="0" aria-label="Tirar dado">
+            ${renderSpinningDiceHTML('sidebar-dice3d', 'amarillo', 1)}
+          </div>
+          <div id="dice-box-actions" style="width:100%;display:flex;flex-direction:column;gap:8px;align-items:center;"></div>
+        </div>
+        <div id="progress-mode-slot"></div>
+        <div class="player-mini-list" id="player-mini-list"></div>
+        <div id="tv-qr-slot"></div>
+      </aside>
+    </div>
+    <div id="modal-root"></div>
+  `;
+
+  app.board2d = new Board2DRenderer(
+    document.getElementById('layer-2d'),
+    (pawnId) => handleBoardPawnClick(pawnId),
+    app.boardSkin
+  );
+  app.gameShellMounted = true;
+
+  document.getElementById('btn-toggle-3d').onclick = toggle2D3D;
+  document.getElementById('btn-board-skin').onclick = () => {
+    playSound('click');
+    app.showBoardModal = true;
+    renderGameModals();
+  };
+  document.getElementById('btn-ingame-settings').onclick = () => {
+    playSound('click');
+    app.showSettingsModal = true;
+    renderGameModals();
+  };
+  document.getElementById('btn-rules').onclick = () => {
+    app.showRulesModal = true;
+    renderGameModals();
+  };
+  document.getElementById('btn-exit-game').onclick = () => {
+    if (confirm('¿Salir de la partida actual?')) {
+      destroyRenderers();
+      app.socket?.disconnect();
+      app.socket = null;
+      app.room = null;
+      app.gameState = null;
+      app.screen = 'home';
+      render();
+    }
+  };
+  document.querySelectorAll('[data-cam]').forEach((b) => {
+    b.onclick = () => app.board3d?.setCameraPreset(b.dataset.cam);
+  });
+
+  const diceStage = document.getElementById('sidebar-dice-stage');
+  diceStage.onclick = () => {
+    if (canControlCurrentTurn() && app.gameState?.phase === 'waiting_roll') {
+      dispatchAction('roll');
+    }
+  };
+
+  applyViewMode();
+}
+
+function updateGameUI() {
+  const st = app.gameState;
+  if (!st) return;
+
+  const activeColor = getCurrentPlayerColor(st);
+  const theme = COLOR_THEMES[activeColor];
+  const canAct = canControlCurrentTurn();
+  const isTv = app.role === 'tv';
+
+  const toastMain = document.getElementById('toast-main');
+  const toastSub = document.getElementById('toast-sub');
+  if (toastMain && st.lastMessage) {
+    toastMain.textContent = st.lastMessage.main || '';
+    toastSub.textContent = st.lastMessage.sub ? `• ${st.lastMessage.sub}` : '';
+  }
+
+  const boardInteractive = canAct && (st.phase === 'selecting_pawn' || app.shieldSelecting);
+  if (app.viewMode === '3d') {
+    app.board3d?.renderState(st, boardInteractive);
+  } else {
+    app.board2d?.renderState(st, boardInteractive);
+  }
+
+  const turnCard = document.getElementById('turn-card');
+  if (turnCard) {
+    turnCard.style.setProperty('--turn-color', theme.hex);
+    turnCard.innerHTML = `
+      <div style="font-size:0.74rem;color:var(--label-secondary);text-transform:uppercase;letter-spacing:0.08em;">Turno Actual</div>
+      <div class="font-display" style="font-size:1.25rem;color:${theme.light};margin-top:6px;display:flex;align-items:center;justify-content:center;gap:8px;">
+        ${crestBadgeHTML(activeColor)} ${st.playerNames[activeColor]}
+      </div>
+      <div style="font-size:0.82rem;color:var(--label-secondary);margin-top:4px;">
+        ${
+          st.phase === 'waiting_roll'
+            ? isTv
+              ? 'Tira desde el teléfono o directo aquí en TV'
+              : 'Haz clic en el dado para tirar'
+            : st.phase === 'selecting_pawn'
+              ? `Elige una ficha (${st.diceRoll} pasos)`
+              : 'Elige una opción...'
+        }
+      </div>
+    `;
+  }
+
+  const diceStage = document.getElementById('sidebar-dice-stage');
+  if (diceStage) {
+    diceStage.classList.toggle('disabled', !(canAct && st.phase === 'waiting_roll'));
+    syncStaticDice('sidebar-dice3d', st.originalRoll || 1, activeColor);
+  }
+
+  const diceActions = document.getElementById('dice-box-actions');
+  if (diceActions) {
+    const canUseProgressShield =
+      st.modes.progreso && (st.playerLevels[activeColor] || 0) >= 2 && canAct && st.phase === 'selecting_pawn';
+
+    diceActions.innerHTML = `
+      ${
+        st.diceRoll && st.diceRoll !== st.originalRoll
+          ? `<span class="tag-badge">Velocidad +1 → ${st.diceRoll} pasos</span>`
+          : ''
+      }
+      <button class="neu-btn" style="width:100%" id="btn-roll-dice" ${
+        !(canAct && st.phase === 'waiting_roll') ? 'disabled' : ''
+      }>${t('rollDice')}</button>
+      ${
+        isTv
+          ? `<div style="font-size:0.78rem;color:var(--label-secondary);text-align:center;">
+              ${
+                app.room?.roomMode === 'tv-shared'
+                  ? '📱 Teléfono compartido + control en TV activo'
+                  : '📱 Teléfonos individuales + control en TV activo'
+              }
+            </div>`
+          : ''
+      }
+      ${
+        canUseProgressShield
+          ? `<button class="btn btn-sm" style="width:100%" id="btn-shield-toggle">
+              ${app.shieldSelecting ? 'Cancelar Escudo' : '🛡️ Activar Escudo (Nv.2)'}
+            </button>`
+          : ''
+      }
+      ${
+        canAct && st.phase === 'selecting_pawn'
+          ? `<button class="btn btn-sm btn-danger" style="width:100%" id="btn-failsafe">Finalizar Turno</button>`
+          : ''
+      }
+    `;
+
+    document.getElementById('btn-roll-dice')?.addEventListener('click', () => dispatchAction('roll'));
+    document.getElementById('btn-failsafe')?.addEventListener('click', () => dispatchAction('forceEndTurn'));
+    document.getElementById('btn-shield-toggle')?.addEventListener('click', () => {
+      app.shieldSelecting = !app.shieldSelecting;
+      updateGameUI();
+    });
+  }
+
+  // Panel visual del Modo Progreso (habilidades desbloqueables visibles en tiempo real)
+  const progSlot = document.getElementById('progress-mode-slot');
+  if (progSlot) {
+    if (st.modes.progreso) {
+      const pct = st.playerProgressPct?.[activeColor] || 0;
+      const lvl = st.playerLevels?.[activeColor] || 0;
+      progSlot.innerHTML = `
+        <div class="progress-panel">
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.78rem;">
+            <strong style="color:var(--brand-gold-light);">📈 Progreso (${st.playerNames[activeColor]})</strong>
+            <span style="color:var(--label-secondary);">Nv.${lvl} • ${pct}%</span>
+          </div>
+          <div class="progress-bar-track">
+            <div class="progress-bar-fill" style="width:${pct}%"></div>
+          </div>
+          <div class="progress-tiers">
+            <div class="progress-tier ${lvl >= 1 ? 'unlocked' : ''}">Nv.1 (25%)<br/>Sacar con 5</div>
+            <div class="progress-tier ${lvl >= 2 ? 'unlocked' : ''}">Nv.2 (50%)<br/>🛡️ Escudo</div>
+            <div class="progress-tier ${lvl >= 3 ? 'unlocked' : ''}">Nv.3 (75%)<br/>Sin Rebote</div>
+          </div>
+        </div>
+      `;
+    } else {
+      progSlot.innerHTML = '';
+    }
+  }
+
+  const miniList = document.getElementById('player-mini-list');
+  if (miniList) {
+    miniList.innerHTML = st.playerColors
+      .map((color) => {
+        const theme = COLOR_THEMES[color];
+        const finished = st.pawns.filter((p) => p.color === color && p.finished).length;
+        const ab = st.playerAbilities[color];
+        const isAct = color === activeColor;
+        const isBot = Boolean(st.playerIsNpc[color]);
+        return `
+          <div class="player-mini ${isAct ? 'is-active' : ''}" style="--p-color:${theme.hex}">
+            <div class="player-mini-top">
+              <span style="display:inline-flex;align-items:center;gap:7px;">${crestBadgeHTML(color)} ${st.playerNames[color]}</span>
+              <div style="display:inline-flex;align-items:center;gap:6px;">
+                <button class="ingame-npc-btn ${isBot ? 'is-bot' : ''}" data-ingame-npc="${color}" title="Cambiar entre Autómata y Humano">
+                  ${isBot ? `${ICONS.bot} ${t('bot')}` : `${ICONS.human} ${t('human')}`}
+                </button>
+                <span style="display:inline-flex;align-items:center;gap:4px;">${ICONS.goalStar} ${finished}/${st.numPawnsPerPlayer}</span>
+              </div>
+            </div>
+            <div class="player-mini-meta">
+              ${st.modes.epic && ab ? `<span>${ab.icon} ${ab.name} (${ab.uses === -1 ? '∞' : ab.uses})</span>` : ''}
+              ${st.modes.codicia ? `<span>💰 ${formatCodicia(st.earnings[color] || 0)}</span>` : ''}
+              ${st.modes.dominacion ? `<span>⚔️ ${st.scores.dominacion[color] || 0}/11</span>` : ''}
+              ${st.modes.progreso ? `<span>📈 Nv.${st.playerLevels[color] || 0}</span>` : ''}
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    miniList.querySelectorAll('[data-ingame-npc]').forEach((btn) => {
+      btn.onclick = () => {
+        playSound('click');
+        const c = btn.dataset.ingameNpc;
+        if (app.transport === 'online') {
+          app.socket?.emit('game:toggleNpc', { color: c });
+        } else if (app.gameState) {
+          app.gameState.playerIsNpc[c] = !app.gameState.playerIsNpc[c];
+          updateGameUI();
+          if (app.gameState.playerIsNpc[c]) scheduleLocalNpc();
+        }
+      };
+    });
+  }
+
+  const qrSlot = document.getElementById('tv-qr-slot');
+  if (qrSlot) {
+    qrSlot.innerHTML =
+      isTv && app.qrDataUrl
+        ? `<div class="surface-card" style="padding:12px;text-align:center;">
+            <div style="font-size:0.78rem;color:var(--brand-gold-light);font-weight:700;margin-bottom:6px;">SALA ${app.room.code}</div>
+            <img src="${app.qrDataUrl}" alt="QR Sala" style="width:110px;height:110px;border-radius:10px;background:#fff;padding:4px;" />
+          </div>`
+        : '';
+  }
+
+  renderGameModals();
+}
+
+function renderGameModals() {
+  const modalRoot = document.getElementById('modal-root');
+  if (!modalRoot) return;
+  const st = app.gameState;
+
+  if (app.showSettingsModal) {
+    const closeSettings = () => {
+      app.showSettingsModal = false;
+      modalRoot.innerHTML = '';
+    };
+    const langMeta = getLangMeta();
+    modalRoot.innerHTML = `
+      <div class="modal-overlay">
+        <div class="modal-card liquid-glass" style="max-width:480px;text-align:left;max-height:86vh;overflow-y:auto;">
+          <div class="modal-header-row">
+            <h3 class="font-display" style="color:var(--brand-gold-light)">⚙️ ${t('settingsTitle')}</h3>
+            <button class="btn btn-sm" id="ig-set-close">✕</button>
+          </div>
+          <div class="ios-group">
+            <button class="ios-row" id="ig-set-lang">
+              <div class="ios-row-icon">${ICONS.online}</div>
+              <div class="ios-row-body">
+                <div class="ios-row-title">${t('language')}</div>
+                <div class="ios-row-sub">${langMeta.flag} ${langMeta.label}</div>
+              </div>
+              <span class="ios-chevron">›</span>
+            </button>
+            <button class="ios-row" id="ig-set-board">
+              <div class="ios-row-icon">${ICONS.palette}</div>
+              <div class="ios-row-body">
+                <div class="ios-row-title">${t('activeBoard')}</div>
+                <div class="ios-row-sub">${getBoardSkinName()}</div>
+              </div>
+              <span class="ios-chevron">›</span>
+            </button>
+            <button class="ios-row" id="ig-set-sfx">
+              <div class="ios-row-icon">${ICONS.sound}</div>
+              <div class="ios-row-body">
+                <div class="ios-row-title">${t('sfxAudio')}</div>
+              </div>
+              <div class="ios-switch ${!isMuted() ? 'on' : ''}"></div>
+            </button>
+            <button class="ios-row" id="ig-set-music">
+              <div class="ios-row-icon">${ICONS.sound}</div>
+              <div class="ios-row-body">
+                <div class="ios-row-title">${t('menuMusic')}</div>
+              </div>
+              <div class="ios-switch ${!isMusicMuted() ? 'on' : ''}"></div>
+            </button>
+            <button class="ios-row" id="ig-set-shake">
+              <div class="ios-row-icon">${ICONS.phone}</div>
+              <div class="ios-row-body">
+                <div class="ios-row-title">${t('shakeToRoll')}</div>
+              </div>
+              <div class="ios-switch ${app.shakeEnabled ? 'on' : ''}"></div>
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+    attachBackdropClose(modalRoot, closeSettings);
+    document.getElementById('ig-set-close').onclick = closeSettings;
+    document.getElementById('ig-set-lang').onclick = () => {
+      app.showSettingsModal = false;
+      renderLanguageModal(modalRoot);
+    };
+    document.getElementById('ig-set-board').onclick = () => {
+      app.showSettingsModal = false;
+      app.showBoardModal = true;
+      renderGameModals();
+    };
+    document.getElementById('ig-set-sfx').onclick = () => {
+      toggleMute();
+      renderGameModals();
+    };
+    document.getElementById('ig-set-music').onclick = () => {
+      toggleMusic();
+      renderGameModals();
+    };
+    document.getElementById('ig-set-shake').onclick = () => {
+      app.shakeEnabled = !app.shakeEnabled;
+      try { localStorage.setItem(SAVED_SHAKE_KEY, String(app.shakeEnabled)); } catch {}
+      renderGameModals();
+    };
+    return;
+  }
+
+  if (app.showBoardModal) {
+    renderBoardPickerModal(modalRoot);
+    return;
+  }
+  if (app.showRulesModal) {
+    renderRulesModal(modalRoot);
+    return;
+  }
+  if (!st) {
+    modalRoot.innerHTML = '';
+    return;
+  }
+
+  if (st.winner) {
+    const wt = COLOR_THEMES[st.winner];
+    modalRoot.innerHTML = `
+      <div class="modal-overlay">
+        <div class="modal-card liquid-glass">
+          <div style="font-size:3.2rem;">👑</div>
+          <h2 class="font-display" style="color:${wt.light};font-size:1.75rem;">¡${st.playerNames[st.winner]} Gana!</h2>
+          <p style="color:var(--label-secondary);">La victoria es tuya.</p>
+          ${
+            st.modes.codicia
+              ? `<div style="text-align:left;background:var(--surface-canvas);padding:12px;border-radius:12px;font-size:0.88rem;">
+                  <strong>Resumen de Codicia:</strong><br/>
+                  ${st.playerColors.map((c) => `${COLOR_THEMES[c].emoji} ${st.playerNames[c]}: ${formatCodicia(st.earnings[c] || 0)}`).join('<br/>')}
+                </div>`
+              : ''
+          }
+          <button class="btn btn-primary" id="btn-play-again">Jugar de Nuevo</button>
+        </div>
+      </div>
+    `;
+    document.getElementById('btn-play-again').onclick = () => {
+      if (app.transport === 'online') app.socket?.emit('room:playAgain');
+      else {
+        destroyRenderers();
+        app.screen = 'local-setup';
+        render();
+      }
+    };
+    return;
+  }
+
+  if (canControlCurrentTurn() && st.pendingDecision) {
+    const d = st.pendingDecision;
+    if (d.type === 'strategic') {
+      modalRoot.innerHTML = `
+        <div class="modal-overlay">
+          <div class="modal-card liquid-glass">
+            <h3 class="font-display">Maestro Estratégico</h3>
+            <p style="color:var(--label-secondary)">¿Cómo deseas usar tu tirada?</p>
+            <button class="btn btn-primary" id="dec-normal">Mover ${d.normalMove} casillas</button>
+            <button class="btn" id="dec-split">Dividir (${d.split1} y ${d.split2})</button>
+          </div>
+        </div>
+      `;
+      document.getElementById('dec-normal').onclick = () => dispatchAction('strategic', { choice: 'normal' });
+      document.getElementById('dec-split').onclick = () => dispatchAction('strategic', { choice: 'split' });
+      return;
+    }
+    if (d.type === 'portal') {
+      modalRoot.innerHTML = `
+        <div class="modal-overlay">
+          <div class="modal-card liquid-glass">
+            <h3 class="font-display">Portal Arcano</h3>
+            <p style="color:var(--label-secondary)">¿Deseas entrar al Nexo Central?</p>
+            <button class="btn btn-primary" id="dec-portal-yes">Entrar al Portal ${d.useAbility ? '(Habilidad)' : ''}</button>
+            <button class="btn" id="dec-portal-no">Mover Normal</button>
+          </div>
+        </div>
+      `;
+      document.getElementById('dec-portal-yes').onclick = () => dispatchAction('portalDecision', { usePortal: true });
+      document.getElementById('dec-portal-no').onclick = () => dispatchAction('portalDecision', { usePortal: false });
+      return;
+    }
+    if (d.type === 'entry') {
+      modalRoot.innerHTML = `
+        <div class="modal-overlay">
+          <div class="modal-card liquid-glass">
+            <h3 class="font-display">Entrada a la Meta</h3>
+            <p style="color:var(--label-secondary)">Te quedan ${d.remainingSteps} paso(s). ¿Quieres entrar a tu camino final?</p>
+            <button class="btn btn-primary" id="dec-entry-yes">Entrar a la Meta</button>
+            <button class="btn" id="dec-entry-no">Continuar por el tablero</button>
+          </div>
+        </div>
+      `;
+      document.getElementById('dec-entry-yes').onclick = () => dispatchAction('entryDecision', { enterMeta: true });
+      document.getElementById('dec-entry-no').onclick = () => dispatchAction('entryDecision', { enterMeta: false });
+      return;
+    }
+  }
+
+  modalRoot.innerHTML = '';
+}
+
+// --- MANDO DE TELÉFONO ---
+function renderController() {
+  destroyRenderers();
+  const room = app.room;
+  if (!room) return renderHome();
+
+  const isShared = room.roomMode === 'tv-shared';
+  const myColor = getMyAssignedColor();
+  const st = room.gameState;
+
+  if (room.status === 'lobby' || !st) {
+    appEl.innerHTML = `
+      <div class="controller-screen">
+        <div class="controller-header">
+          <span class="tag-badge">SALA ${room.code}</span>
+          <span style="font-size:0.85rem;color:var(--label-secondary)">${isShared ? 'Mando Compartido' : 'Tu Mando'}</span>
+        </div>
+        <div class="controller-main">
+          <h2 class="font-display" style="color:var(--brand-gold-light);text-align:center;">
+            ${isShared ? 'Mando para Todos Listo' : 'Elige tu Color'}
+          </h2>
+          ${
+            !isShared
+              ? `<div class="pawn-picker-list">
+                  ${room.config.playerColors
+                    .map((c) => {
+                      const t = COLOR_THEMES[c];
+                      const seat = room.seats[c];
+                      const mine = seat.socketId === app.mySocketId;
+                      const taken = Boolean(seat.socketId) && !mine;
+                      return `
+                        <button class="pawn-pick-btn" style="--p-color:${t.hex}" data-c-claim="${c}" ${taken ? 'disabled' : ''}>
+                          <span><strong>${t.emoji} ${t.name}</strong></span>
+                          <span class="tag-badge">${mine ? 'Tu color ✓' : taken ? seat.name : 'Elegir'}</span>
+                        </button>
+                      `;
+                    })
+                    .join('')}
+                </div>`
+              : `<p style="text-align:center;color:var(--label-secondary);">
+                  Este teléfono controlará los dados y fichas de todos los jugadores en la TV, turno por turno.
+                </p>`
+          }
+          <button class="btn btn-primary" style="width:100%" id="btn-ctrl-start">Iniciar Partida en TV</button>
+        </div>
+      </div>
+    `;
+    document.querySelectorAll('[data-c-claim]').forEach((b) => {
+      b.onclick = () => app.socket?.emit('room:claimSeat', { color: b.dataset.cClaim });
+    });
+    document.getElementById('btn-ctrl-start').onclick = () => app.socket?.emit('room:startGame');
+    return;
+  }
+
+  const activeColor = getCurrentPlayerColor(st);
+  const activeTheme = COLOR_THEMES[activeColor];
+  const isMyTurn = isShared ? !st.playerIsNpc[activeColor] : myColor === activeColor;
+  const focusColor = isShared ? activeColor : myColor || activeColor;
+  const focusTheme = COLOR_THEMES[focusColor] || activeTheme;
+  const finishedCount = st.pawns.filter((p) => p.color === focusColor && p.finished).length;
+  const ability = st.playerAbilities[focusColor];
+  const canUseProgressShield =
+    isMyTurn && st.modes.progreso && (st.playerLevels[activeColor] || 0) >= 2 && st.phase === 'selecting_pawn';
+
+  appEl.innerHTML = `
+    <div class="controller-screen" style="--ctrl-glow:${activeTheme.glow}">
+      <div class="controller-header">
+        <span class="tag-badge">${t('room')} ${room.code}</span>
+        <div style="display:flex;gap:6px;">
+          <button class="btn btn-sm ${app.wiiPointerOn ? 'btn-primary' : ''}" id="btn-wii-toggle">
+            ${t('wiiPointer')}
+          </button>
+          <button class="btn btn-sm" id="btn-shake-toggle">
+            ${app.shakeEnabled ? '📳 ON' : '📳 OFF'}
+          </button>
+        </div>
+      </div>
+
+      ${
+        app.wiiPointerOn
+          ? `<div class="wii-pad-box">
+              <div style="display:flex;gap:8px;justify-content:space-between;">
+                <button class="neu-btn neu-sm" style="flex:1" id="btn-wii-click">${t('wiiClick')}</button>
+                <button class="btn btn-sm" id="btn-wii-recenter">${t('wiiRecenter')}</button>
+              </div>
+              <div class="wii-trackpad" id="wii-trackpad">
+                Apunta el teléfono (giroscopio) o desliza el dedo aquí para mover el puntero en la TV
+              </div>
+            </div>`
+          : ''
+      }
+
+      <div class="controller-main">
+        <div class="turn-card" style="width:100%;--turn-color:${activeTheme.hex}">
+          <div style="font-size:0.75rem;color:var(--label-secondary);text-transform:uppercase;letter-spacing:0.08em;">
+            ${isShared ? 'Pasa el teléfono a:' : isMyTurn ? '¡Es tu turno!' : 'Turno actual en TV'}
+          </div>
+          <div class="font-display" style="font-size:1.45rem;color:${activeTheme.light};margin-top:6px;display:flex;align-items:center;justify-content:center;gap:10px;">
+            ${crestBadgeHTML(activeColor)} ${st.playerNames[activeColor]}
+          </div>
+          <div style="font-size:0.8rem;color:var(--label-tertiary);margin-top:2px;">${activeTheme.title}</div>
+        </div>
+
+        <div class="ctrl-stats-strip">
+          <span class="ctrl-stat-chip">${ICONS.goalStar} Metas: <strong>${finishedCount}/${st.numPawnsPerPlayer}</strong></span>
+          ${st.modes.epic && ability ? `<span class="ctrl-stat-chip">${ability.icon} ${ability.name} (${ability.uses === -1 ? '∞' : ability.uses})</span>` : ''}
+          ${st.modes.codicia ? `<span class="ctrl-stat-chip">💰 $${st.earnings[focusColor] || 0}</span>` : ''}
+          ${st.modes.dominacion ? `<span class="ctrl-stat-chip">⚔️ ${st.scores.dominacion[focusColor] || 0}/11</span>` : ''}
+          ${st.modes.progreso ? `<span class="ctrl-stat-chip">📈 Nv.${st.playerLevels[focusColor] || 0}</span>` : ''}
+        </div>
+
+        <div class="dice-stage">
+          ${renderSpinningDiceHTML('ctrl-dice3d', activeColor, st.originalRoll || 1)}
+        </div>
+
+        ${
+          st.winner
+            ? `<div class="surface-card" style="width:100%;text-align:center;">
+                <div style="font-size:2.8rem;">👑</div>
+                <h2 class="font-display">¡${st.playerNames[st.winner]} Ganó!</h2>
+                <button class="btn btn-primary" style="width:100%;margin-top:14px;" id="btn-ctrl-again">Jugar de Nuevo</button>
+              </div>`
+            : !isMyTurn
+              ? `<div style="text-align:center;color:var(--label-secondary);padding:16px 0;">
+                  Esperando a ${st.playerNames[activeColor]}...
+                </div>`
+              : st.phase === 'waiting_roll'
+                ? `<button class="big-roll-btn" id="btn-ctrl-roll"><span>TIRAR</span></button>
+                   <p style="font-size:0.84rem;color:var(--label-secondary);">Presiona ${app.shakeEnabled ? 'o agita el teléfono' : 'para lanzar el dado'}</p>`
+                : st.phase === 'selecting_pawn'
+                  ? `<div style="width:100%">
+                      <div class="section-title" style="justify-content:center;">
+                        ${app.shieldSelecting ? '🛡️ Elige a qué ficha poner Escudo' : `Elige tu jugada (${st.diceRoll} pasos)`}
+                      </div>
+                      <div class="pawn-picker-list">
+                        ${st.movablePawnIds
+                          .map((pid) => {
+                            const hint = st.movablePawnHints?.[pid] || { label: pid, detail: 'Mover ficha', tag: 'Mover', actionType: 'move', pawnNumber: '' };
+                            const cardCls =
+                              hint.actionType === 'capture'
+                                ? 'is-capture'
+                                : hint.actionType === 'goal'
+                                  ? 'is-goal'
+                                  : hint.actionType === 'portal'
+                                    ? 'is-portal'
+                                    : '';
+                            const badgeCls =
+                              hint.actionType === 'capture'
+                                ? 'badge-capture'
+                                : hint.actionType === 'goal'
+                                  ? 'badge-goal'
+                                  : hint.actionType === 'portal'
+                                    ? 'badge-portal'
+                                    : '';
+                            return `
+                              <button class="pawn-pick-btn ${cardCls}" style="--p-color:${activeTheme.hex}" data-c-pawn="${pid}">
+                                <div style="display:flex;align-items:center;gap:12px;">
+                                  <div class="pawn-mini-avatar" style="background-image:url('/assets/pawns/${activeColor}.png'), url('${activeTheme.pawnImg}');--p-color:${activeTheme.hex};">
+                                    #${hint.pawnNumber || ''}
+                                  </div>
+                                  <div>
+                                    <div style="font-weight:700;font-size:0.96rem;">${hint.label}</div>
+                                    <div style="font-size:0.82rem;color:var(--label-secondary);">${hint.detail}</div>
+                                  </div>
+                                </div>
+                                <span class="tag-badge ${badgeCls}">${hint.tag}</span>
+                              </button>
+                            `;
+                          })
+                          .join('')}
+                      </div>
+                      ${
+                        canUseProgressShield
+                          ? `<button class="btn btn-sm" style="width:100%;margin-top:10px;" id="btn-ctrl-shield">
+                              ${app.shieldSelecting ? 'Cancelar Escudo' : '🛡️ Colocar Escudo (Nv.2)'}
+                            </button>`
+                          : ''
+                      }
+                    </div>`
+                  : st.phase === 'decision_strategic' && st.pendingDecision
+                    ? `<div class="pawn-picker-list">
+                        <div class="section-title" style="justify-content:center;">Maestro Estratégico</div>
+                        <button class="btn btn-primary" id="c-dec-normal">Mover ${st.pendingDecision.normalMove} casillas</button>
+                        <button class="btn" id="c-dec-split">Dividir (${st.pendingDecision.split1} y ${st.pendingDecision.split2})</button>
+                      </div>`
+                    : st.phase === 'decision_portal' && st.pendingDecision
+                      ? `<div class="pawn-picker-list">
+                          <div class="section-title" style="justify-content:center;">Portal Arcano</div>
+                          <button class="btn btn-primary" id="c-portal-yes">🌀 Entrar al Portal</button>
+                          <button class="btn" id="c-portal-no">➡️ Mover Normal</button>
+                        </div>`
+                      : st.phase === 'decision_entry' && st.pendingDecision
+                        ? `<div class="pawn-picker-list">
+                            <div class="section-title" style="justify-content:center;">Entrada a la Meta</div>
+                            <button class="btn btn-primary" id="c-entry-yes">👑 Entrar (${st.pendingDecision.remainingSteps} pasos)</button>
+                            <button class="btn" id="c-entry-no">Seguir por el tablero</button>
+                          </div>`
+                        : ''
+        }
+      </div>
+    </div>
+  `;
+
+  syncStaticDice('ctrl-dice3d', st.originalRoll || 1, activeColor);
+
+  document.getElementById('btn-ctrl-roll')?.addEventListener('click', () => {
+    if (navigator.vibrate) navigator.vibrate(50);
+    dispatchAction('roll');
+  });
+  document.querySelectorAll('[data-c-pawn]').forEach((b) => {
+    b.onclick = () => {
+      if (app.shieldSelecting) {
+        app.shieldSelecting = false;
+        dispatchAction('activateShield', { pawnId: b.dataset.cPawn });
+      } else {
+        dispatchAction('selectPawn', { pawnId: b.dataset.cPawn });
+      }
+    };
+  });
+  document.getElementById('btn-ctrl-shield')?.addEventListener('click', () => {
+    app.shieldSelecting = !app.shieldSelecting;
+    render();
+  });
+  document.getElementById('btn-ctrl-again')?.addEventListener('click', () => app.socket?.emit('room:playAgain'));
+  document.getElementById('c-dec-normal')?.addEventListener('click', () => dispatchAction('strategic', { choice: 'normal' }));
+  document.getElementById('c-dec-split')?.addEventListener('click', () => dispatchAction('strategic', { choice: 'split' }));
+  document.getElementById('c-portal-yes')?.addEventListener('click', () => dispatchAction('portalDecision', { usePortal: true }));
+  document.getElementById('c-portal-no')?.addEventListener('click', () => dispatchAction('portalDecision', { usePortal: false }));
+  document.getElementById('c-entry-yes')?.addEventListener('click', () => dispatchAction('entryDecision', { enterMeta: true }));
+  document.getElementById('c-entry-no')?.addEventListener('click', () => dispatchAction('entryDecision', { enterMeta: false }));
+
+  document.getElementById('btn-shake-toggle')?.addEventListener('click', async () => {
+    if (!app.shakeEnabled && typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+      try { await DeviceMotionEvent.requestPermission(); } catch {}
+    }
+    app.shakeEnabled = !app.shakeEnabled;
+    render();
+  });
+
+  // Controles del Puntero Wii Remote (giroscopio + trackpad táctil)
+  document.getElementById('btn-wii-toggle')?.addEventListener('click', async () => {
+    if (!app.wiiPointerOn && typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      try { await DeviceOrientationEvent.requestPermission(); } catch {}
+    }
+    app.wiiPointerOn = !app.wiiPointerOn;
+    app.wiiCalib = null;
+    app.wiiPos = { x: 50, y: 50 };
+    app.socket?.emit('remote:pointer', {
+      x: 50,
+      y: 50,
+      active: app.wiiPointerOn,
+      color: activeColor,
+      name: st.playerNames[focusColor] || app.playerName,
+    });
+    render();
+  });
+
+  document.getElementById('btn-wii-recenter')?.addEventListener('click', () => {
+    app.wiiCalib = null;
+    app.wiiPos = { x: 50, y: 50 };
+    app.socket?.emit('remote:pointer', {
+      x: 50,
+      y: 50,
+      active: true,
+      color: activeColor,
+      name: st.playerNames[focusColor] || app.playerName,
+    });
+  });
+
+  document.getElementById('btn-wii-click')?.addEventListener('click', () => {
+    if (navigator.vibrate) navigator.vibrate(35);
+    app.socket?.emit('remote:click', { x: app.wiiPos.x, y: app.wiiPos.y });
+  });
+
+  const pad = document.getElementById('wii-trackpad');
+  if (pad) {
+    let lastTouch = null;
+    pad.addEventListener('pointerdown', (e) => {
+      lastTouch = { x: e.clientX, y: e.clientY };
+      pad.setPointerCapture(e.pointerId);
+    });
+    pad.addEventListener('pointermove', (e) => {
+      if (!lastTouch || !app.wiiPointerOn) return;
+      const dx = (e.clientX - lastTouch.x) * 0.45;
+      const dy = (e.clientY - lastTouch.y) * 0.45;
+      lastTouch = { x: e.clientX, y: e.clientY };
+      app.wiiPos.x = Math.max(0, Math.min(100, app.wiiPos.x + dx));
+      app.wiiPos.y = Math.max(0, Math.min(100, app.wiiPos.y + dy));
+      emitWiiPointerThrottled(activeColor, st.playerNames[focusColor] || app.playerName);
+    });
+    pad.addEventListener('pointerup', () => {
+      lastTouch = null;
+    });
+  }
+}
+
+function emitWiiPointerThrottled(color, name) {
+  const now = performance.now();
+  if (now - app.lastPointerEmit < 32) return;
+  app.lastPointerEmit = now;
+  app.socket?.emit('remote:pointer', {
+    x: app.wiiPos.x,
+    y: app.wiiPos.y,
+    active: true,
+    color,
+    name,
+  });
+}
+
+// Giroscopio estilo Wii Remote (DeviceOrientation)
+window.addEventListener('deviceorientation', (e) => {
+  if (!app.wiiPointerOn || app.screen !== 'controller') return;
+  if (e.alpha == null || e.beta == null) return;
+  if (!app.wiiCalib) {
+    app.wiiCalib = { alpha: e.alpha, beta: e.beta };
+  }
+  let dAlpha = e.alpha - app.wiiCalib.alpha;
+  if (dAlpha > 180) dAlpha -= 360;
+  if (dAlpha < -180) dAlpha += 360;
+  const dBeta = e.beta - app.wiiCalib.beta;
+
+  // Rango cómodo de muñeca: ±30° horizontal y ±25° vertical cubren el 100% de la TV
+  app.wiiPos.x = Math.max(0, Math.min(100, 50 - (dAlpha / 30) * 50));
+  app.wiiPos.y = Math.max(0, Math.min(100, 50 - (dBeta / 25) * 50));
+
+  const st = app.gameState;
+  const activeColor = st ? getCurrentPlayerColor(st) : 'amarillo';
+  emitWiiPointerThrottled(activeColor, app.playerName);
+});
+
+window.addEventListener('devicemotion', (e) => {
+  if (!app.shakeEnabled || app.screen !== 'controller') return;
+  const acc = e.accelerationIncludingGravity;
+  if (!acc) return;
+  const mag = Math.abs(acc.x || 0) + Math.abs(acc.y || 0) + Math.abs(acc.z || 0);
+  const now = Date.now();
+  if (mag > 28 && now - app.lastShakeAt > 1200) {
+    app.lastShakeAt = now;
+    if (app.gameState?.phase === 'waiting_roll' && canControlCurrentTurn()) {
+      if (navigator.vibrate) navigator.vibrate(70);
+      dispatchAction('roll');
+    }
+  }
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    if (app.showRulesModal || app.showBoardModal || app.showQuickJoinModal || app.showSettingsModal) {
+      app.showRulesModal = false;
+      app.showBoardModal = false;
+      app.showQuickJoinModal = false;
+      app.showSettingsModal = false;
+      const roots = ['modal-root', 'home-modal-root', 'setup-modal-root', 'lobby-modal-root'];
+      roots.forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = '';
+      });
+    }
+    return;
+  }
+  if (app.screen === 'game' && (e.key === '3' || e.key === 'v' || e.key === 'V')) {
+    toggle2D3D();
+  }
+});
+
+// Arrancar música misteriosa tranquila en menú al primer toque del usuario (política de autoplay)
+window.addEventListener(
+  'pointerdown',
+  () => {
+    if (app.screen === 'home' || app.screen === 'local-setup' || app.screen === 'lobby') {
+      startMenuMusic();
+    }
+  },
+  { passive: true }
+);
+
+function render() {
+  if (app.screen !== 'home') {
+    destroyPortalBackdrop();
+  }
+  if (app.screen === 'game' || app.screen === 'controller') {
+    stopMenuMusic();
+  }
+  if (app.screen === 'home') renderHome();
+  else if (app.screen === 'local-setup') renderLocalSetup();
+  else if (app.screen === 'lobby') renderLobby();
+  else if (app.screen === 'controller') renderController();
+  else if (app.screen === 'game') {
+    if (!app.gameShellMounted) mountGameShell();
+    updateGameUI();
+  }
+}
+
+(function checkUrlParams() {
+  const params = new URLSearchParams(window.location.search);
+  const roomCode = params.get('room');
+  const role = params.get('role') || 'controller';
+  if (roomCode) {
+    app.transport = 'online';
+    app.role = role;
+    const socket = ensureSocket();
+    socket.emit('room:join', { code: roomCode.toUpperCase(), role, playerName: 'Teléfono' }, (res) => {
+      if (res?.ok) {
+        app.room = res.room;
+        app.gameState = res.room.gameState;
+        app.mySocketId = res.socketId;
+        app.screen = role === 'controller' ? 'controller' : res.room.status === 'playing' ? 'game' : 'lobby';
+        render();
+      } else {
+        render();
+      }
+    });
+  } else {
+    render();
+  }
+})();

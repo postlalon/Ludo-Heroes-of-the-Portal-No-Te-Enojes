@@ -1,0 +1,8 @@
+Coloca aquí tus imágenes PNG circulares personalizadas si quieres reemplazar las fichas por defecto:
+- morado.png
+- azul.png
+- verde.png
+- amarillo.png
+
+El juego las cargará automáticamente tanto en 2D como en la capa superior de las fichas 3D.
+Si no pones archivos aquí, el juego usa las fichas originales y las recorta automáticamente en círculo perfecto.
