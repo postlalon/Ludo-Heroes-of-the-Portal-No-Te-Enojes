@@ -29,7 +29,18 @@ import {
 } from './audio.js';
 import { openBoardBuilderModal } from './boardBuilder.js';
 import { Portal3DBackdrop } from './portalBackdrop.js';
-import { LANGUAGES, t, getLang, setLang, getLangMeta } from './i18n.js';
+import {
+  LANGUAGES,
+  t,
+  getLang,
+  setLang,
+  getLangMeta,
+  getRulesBodyHTML,
+  tColor,
+  tPlayerName,
+  tAbilityName,
+  tGameMsg,
+} from './i18n.js';
 import { Board2DRenderer } from './renderers/board2d.js';
 import { Board3DRenderer } from './renderers/board3d.js';
 
@@ -244,9 +255,9 @@ function setBoardSkin(skin) {
 }
 
 function getBoardSkinName() {
-  if (app.boardSkin === ORIGINAL_ASSETS.boardUrl) return 'Original (Héroes del Portal)';
-  if (app.boardSkin === 'vector') return 'Arcano Vectorial';
-  return 'Personalizado (Imagen cargada)';
+  if (app.boardSkin === ORIGINAL_ASSETS.boardUrl) return t('skinOriginal');
+  if (app.boardSkin === 'vector') return t('skinVector');
+  return t('skinCustom');
 }
 
 // --- SOCKET.IO ---
@@ -369,6 +380,21 @@ async function generateRoomQr(code, roomMode) {
 }
 
 function handleEventsAudioAndFX(events = []) {
+  // Calcular cuánto tardará la ficha atacante en llegar casilla por casilla
+  let moveDurationMs = 0;
+  for (const ev of events) {
+    if (ev.type === 'pawn_moved') {
+      if (ev.summoned) {
+        moveDurationMs = Math.max(moveDurationMs, 240);
+      } else if (Array.isArray(ev.steps) && ev.steps.length > 1) {
+        // 3D: (steps-1)/6.4 + 1/4.2 s ≈ steps*155ms; 2D: steps*135ms
+        moveDurationMs = Math.max(moveDurationMs, ev.steps.length * 150);
+      } else {
+        moveDurationMs = Math.max(moveDurationMs, 220);
+      }
+    }
+  }
+
   for (const ev of events) {
     if (ev.type === 'dice_rolled') {
       playSound('dice');
@@ -381,12 +407,32 @@ function handleEventsAudioAndFX(events = []) {
       }
       if (navigator.vibrate) navigator.vibrate(45);
     } else if (ev.type === 'pawn_moved') {
-      playSound(ev.summoned ? 'summon' : 'move');
+      if (ev.summoned) {
+        playSound('summon');
+      } else if (Array.isArray(ev.steps) && ev.steps.length > 1) {
+        app.board2d?.queuePath(ev.pawnId, ev.color, ev.steps);
+        app.board3d?.queuePath(ev.pawnId, ev.color, ev.steps);
+        ev.steps.forEach((_, idx) => {
+          setTimeout(() => playSound('step'), idx * 135);
+        });
+      } else {
+        playSound('move');
+      }
     } else if (ev.type === 'portal_enter' || ev.type === 'portal_exit') {
       playSound('portal');
     } else if (ev.type === 'capture') {
-      playSound('capture');
-      if (navigator.vibrate) navigator.vibrate([80, 40, 120]);
+      // Esperar a que la ficha atacante aterrice sobre la víctima antes de regresarla a base
+      if (ev.victimPawnId && moveDurationMs > 0) {
+        app.board3d?.delayPawnMove(ev.victimPawnId, moveDurationMs / 1000);
+        app.board2d?.delayPawnMove(ev.victimPawnId, moveDurationMs);
+        setTimeout(() => {
+          playSound('capture');
+          if (navigator.vibrate) navigator.vibrate([80, 40, 120]);
+        }, moveDurationMs);
+      } else {
+        playSound('capture');
+        if (navigator.vibrate) navigator.vibrate([80, 40, 120]);
+      }
     } else if (ev.type === 'shield_blocked' || ev.type === 'shield_activated') {
       playSound('shield');
     } else if (ev.type === 'triple_six' || ev.type === 'nexus_full') {
@@ -619,15 +665,15 @@ function renderBoardPickerModal(targetEl, onDone = null) {
     <div class="modal-overlay">
       <div class="modal-card liquid-glass" style="text-align:left;">
         <div class="modal-header-row">
-          <h3 class="font-display" style="color:var(--brand-gold-light)">Seleccionar o Cargar Tablero</h3>
+          <h3 class="font-display" style="color:var(--brand-gold-light)">${t('boardPickerTitle')}</h3>
           <button class="btn btn-sm" id="btn-close-board-top" aria-label="Cerrar">✕</button>
         </div>
         <p style="font-size:0.88rem;color:var(--label-secondary);">
-          El tablero elegido se proyecta automáticamente tanto en <strong>2D</strong> como en <strong>3D</strong>.
+          ${t('boardPickerSub')}
         </p>
         <div class="pill-row">
-          <button class="pill-toggle ${isOriginal ? 'active' : ''}" id="skin-original">Original (Héroes del Portal)</button>
-          <button class="pill-toggle ${isVector ? 'active' : ''}" id="skin-vector">Vectorial Limpio</button>
+          <button class="pill-toggle ${isOriginal ? 'active' : ''}" id="skin-original">${t('skinOriginal')}</button>
+          <button class="pill-toggle ${isVector ? 'active' : ''}" id="skin-vector">${t('skinVector')}</button>
         </div>
         <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">
           <label style="font-size:0.84rem;font-weight:600;color:var(--label-secondary);">Subir imagen desde tu dispositivo</label>
@@ -637,8 +683,8 @@ function renderBoardPickerModal(targetEl, onDone = null) {
           <input type="url" id="skin-url-input" class="input-field" placeholder="O pega URL de imagen..." value="${isCustom && app.boardSkin.startsWith('http') ? app.boardSkin : ''}" style="flex:1;" />
           <button class="btn btn-sm" id="skin-url-apply">Aplicar</button>
         </div>
-        <button class="btn" id="btn-open-board-builder">🛠️ Abrir Taller de Tableros (ensamblar por partes)</button>
-        <button class="btn btn-primary" id="btn-close-board-modal" style="margin-top:4px;">Listo</button>
+        <button class="btn" id="btn-open-board-builder">${t('openBuilder')}</button>
+        <button class="btn btn-primary" id="btn-close-board-modal" style="margin-top:4px;">${t('done')}</button>
       </div>
     </div>
   `;
@@ -726,69 +772,15 @@ function renderRulesModal(targetEl) {
     <div class="modal-overlay">
       <div class="modal-card liquid-glass" style="max-width:640px;text-align:left;max-height:88vh;overflow-y:auto;">
         <div class="modal-header-row" style="position:sticky;top:0;background:rgba(18,20,29,0.92);padding:4px 0 8px;z-index:2;">
-          <h2 class="font-display" style="color:var(--brand-gold-light);font-size:1.35rem;">📜 Grimorio de Reglas</h2>
+          <h2 class="font-display" style="color:var(--brand-gold-light);font-size:1.35rem;">📜 ${t('rulesGrimoire')}</h2>
           <button class="btn btn-sm" id="btn-close-rules-top" aria-label="Cerrar grimorio">✕</button>
         </div>
 
         <div style="font-size:0.88rem;color:var(--label-secondary);line-height:1.6;display:flex;flex-direction:column;gap:12px;">
-          <div>
-            <h4 class="font-display" style="color:var(--label-primary);margin-bottom:4px;">1. Objetivo e Inicio</h4>
-            <p>Sé el primer invocador en llevar todas tus fichas desde tu base hasta la <strong>Meta Final</strong> en el centro del tablero (o logra 11 capturas en Modo Dominación). El orden de inicio se sortea automáticamente y se avanza alrededor del tablero.</p>
-          </div>
-
-          <div>
-            <h4 class="font-display" style="color:var(--label-primary);margin-bottom:4px;">2. Movimiento, Turnos Extra y Penalización</h4>
-            <ul style="padding-left:18px;display:flex;flex-direction:column;gap:4px;">
-              <li><strong>Invocar desde Base:</strong> necesitas sacar <strong>1 o 6</strong> (también <strong>3</strong> con <em>Invocador Maestro</em> o <strong>5</strong> con <em>Progreso Nv.1</em>).</li>
-              <li><strong>Turno Extra:</strong> obtienes un turno extra al sacar <strong>6</strong> o al <strong>capturar</strong> una ficha enemiga.</li>
-              <li><strong>Penalización Triple 6:</strong> si sacas tres 6 seguidos, tu última ficha movida regresa a la base y vuelves a tirar.</li>
-              <li><strong>Barricadas:</strong> 3 fichas en una misma casilla forman una barricada infranqueable.</li>
-            </ul>
-          </div>
-
-          <div>
-            <h4 class="font-display" style="color:var(--label-primary);margin-bottom:4px;">3. Capturas y Casillas Seguras</h4>
-            <ul style="padding-left:18px;display:flex;flex-direction:column;gap:4px;">
-              <li>Si caes en una casilla ocupada por <strong>1 ficha enemiga</strong>, la comes y regresa a su base (ganas turno extra).</li>
-              <li><strong>Casillas Seguras:</strong> no puedes capturar enemigos que estén en su <em>casilla de inicio (★)</em> o en su <em>casilla de entrada a la meta (◆)</em>.</li>
-            </ul>
-          </div>
-
-          <div>
-            <h4 class="font-display" style="color:var(--label-primary);margin-bottom:4px;">4. Portales y el Nexo Central</h4>
-            <ul style="padding-left:18px;display:flex;flex-direction:column;gap:4px;">
-              <li>Para entrar a un portal necesitas estar sobre él y sacar <strong>1 o 6</strong> (o usar <em>El Loco de los Portales</em>).</li>
-              <li>Tu ficha viaja al <strong>Nexo Central</strong> (máximo 3 fichas; si hay 1 enemigo dentro, puedes comerlo).</li>
-              <li>En un turno posterior, con <strong>1 o 6</strong>, sales por el <strong>portal vinculado</strong> al otro lado del tablero.</li>
-            </ul>
-          </div>
-
-          <div>
-            <h4 class="font-display" style="color:var(--label-primary);margin-bottom:4px;">5. Camino Final y Rebote</h4>
-            <p>Al pasar por tu casilla de entrada (◆) puedes elegir entrar a tu camino final de 5 casillas o seguir dando la vuelta. Debes llegar con el <strong>número exacto</strong>; si te pasas, <strong>rebotas</strong> (y si el rebote supera el inicio del camino final, regresas al camino general).</p>
-          </div>
-
-          <div>
-            <h4 class="font-display" style="color:var(--label-primary);margin-bottom:4px;">6. Pactos Arcanos (Modos de Juego)</h4>
-            <ul style="padding-left:18px;display:flex;flex-direction:column;gap:5px;">
-              <li><strong>⚔️ Épico:</strong> cada jugador elige una de las 6 habilidades únicas:<br/>
-                <ul style="padding-left:16px;margin-top:4px;">${abilitiesRows}</ul>
-              </li>
-              <li><strong>💰 Codicia:</strong> cada captura suma el valor de ficha como deuda/ganancia. <em>Banquete del Ganador:</em> al ganar, el vencedor captura automáticamente todas las fichas enemigas activas en el tablero.</li>
-              <li><strong>🔥 Dominación:</strong> gana instantáneamente el primer jugador que alcance <strong>11 capturas</strong> — o la <strong>meta de capturas personalizada</strong> que elijan antes de empezar (configurable de 1 a 50, con accesos rápidos de 5, 8, 11 o 15).</li>
-              <li><strong>📈 Progreso (Dinámico):</strong> depende del avance de tu <strong>ficha más adelantada activa en el tablero</strong>:
-                <ul style="padding-left:16px;margin-top:4px;">
-                  <li><strong>Nivel 1 (≥ 25%):</strong> puedes sacar fichas de base con un <strong>5</strong>.</li>
-                  <li><strong>Nivel 2 (≥ 50%):</strong> desbloqueas el <strong>🛡️ Escudo Arcano</strong> para proteger una ficha.</li>
-                  <li><strong>Nivel 3 (≥ 75%):</strong> <strong>Sin Rebote</strong> — entras a la meta aunque te sobren pasos.</li>
-                  <li><em>¡Cuidado!</em> Si te comen tu ficha líder <strong>o si esa ficha corona la meta</strong>, tu porcentaje se recalcula con tus fichas restantes en tablero y <strong>puedes perder el nivel</strong>.</li>
-                </ul>
-              </li>
-            </ul>
-          </div>
+          ${getRulesBodyHTML(abilitiesRows)}
         </div>
 
-        <button class="btn btn-primary" id="btn-close-rules" style="margin-top:6px;">Cerrar Grimorio</button>
+        <button class="btn btn-primary" id="btn-close-rules" style="margin-top:6px;">${t('closeGrimoire')}</button>
       </div>
     </div>
   `;
@@ -872,28 +864,36 @@ function renderHome() {
             !dev.isStandalone
               ? `<button class="btn btn-sm" id="btn-home-install">
                   <img src="/icon.svg" alt="" style="width:18px;height:18px;border-radius:4px;" />
-                  Instalar en ${dev.name}
+                  ${t('installOn')} ${dev.name}
                 </button>`
               : ''
           }
           ${renderGithubRainbowBtn()}
         </div>
+        <a
+          href="https://eduardoherrero2026resumen.netlify.app"
+          target="_blank"
+          rel="noopener noreferrer"
+          style="margin-top:10px;display:inline-block;font-size:0.74rem;letter-spacing:0.14em;color:rgba(251,146,60,0.82);font-weight:600;text-decoration:none;"
+        >
+          @postalon
+        </a>
       </section>
     `;
   } else if (app.homeTab === 'online') {
     tabContent = `
       <section class="dnd-hero" style="padding:26px;">
-        <div class="dnd-hero-eyebrow">Salas en Tiempo Real</div>
-        <h2 class="dnd-hero-title" style="font-size:2rem;">Multijugador Online</h2>
-        <p class="dnd-hero-sub" style="margin-bottom:0;">Cada jugador ve el tablero 2D/3D en su dispositivo y controla sus propios turnos.</p>
+        <div class="dnd-hero-eyebrow">${t('onlineEyebrow')}</div>
+        <h2 class="dnd-hero-title" style="font-size:2rem;">${t('onlineTitle')}</h2>
+        <p class="dnd-hero-sub" style="margin-bottom:0;">${t('onlineSub')}</p>
       </section>
 
-      <div class="ios-section-label">CREAR NUEVA SALA</div>
+      <div class="ios-section-label">${t('createRoomSection')}</div>
       <div class="ios-group">
         <div class="ios-row" style="cursor:default;">
           <div class="ios-row-icon">${ICONS.online}</div>
           <div class="ios-row-body">
-            <div class="ios-row-title">Tu nombre de invocador</div>
+            <div class="ios-row-title">${t('yourName')}</div>
             <div style="margin-top:8px;display:flex;gap:10px;flex-wrap:wrap;">
               <input class="input-field" id="online-name" value="${app.playerName}" maxlength="16" style="flex:1;min-width:160px;" />
               <button class="neu-btn" id="btn-create-online">${t('createOnline')}</button>
@@ -902,15 +902,15 @@ function renderHome() {
         </div>
       </div>
 
-      <div class="ios-section-label">UNIRSE CON CÓDIGO</div>
+      <div class="ios-section-label">${t('joinCodeSection')}</div>
       <div class="ios-group">
         <div class="ios-row" style="cursor:default;">
           <div class="ios-row-icon">${ICONS.phone}</div>
           <div class="ios-row-body">
-            <div class="ios-row-title">Código de sala (4 letras)</div>
+            <div class="ios-row-title">${t('roomCodeLabel')}</div>
             <div style="margin-top:8px;display:flex;gap:10px;flex-wrap:wrap;">
               <input class="input-field input-code" id="online-code" placeholder="XXXX" maxlength="4" />
-              <button class="btn" id="btn-join-online">Entrar con Tablero</button>
+              <button class="btn" id="btn-join-online">${t('joinBoard')}</button>
             </div>
           </div>
         </div>
@@ -919,40 +919,40 @@ function renderHome() {
   } else if (app.homeTab === 'tv') {
     tabContent = `
       <section class="dnd-hero" style="padding:26px;">
-        <div class="dnd-hero-eyebrow">Pantalla Grande + Teléfonos</div>
-        <h2 class="dnd-hero-title" style="font-size:2rem;">TV y Remote</h2>
-        <p class="dnd-hero-sub" style="margin-bottom:0;">Abre el tablero en tu TV o conecta este teléfono como control remoto para tirar los dados.</p>
+        <div class="dnd-hero-eyebrow">${t('tvEyebrow')}</div>
+        <h2 class="dnd-hero-title" style="font-size:2rem;">${t('tvTitle')}</h2>
+        <p class="dnd-hero-sub" style="margin-bottom:0;">${t('tvSub')}</p>
       </section>
 
-      <div class="ios-section-label">ABRIR EN ESTA PANTALLA (MODO TV)</div>
+      <div class="ios-section-label">${t('openOnTvSection')}</div>
       <div class="ios-group">
         <button class="ios-row" id="btn-tv-create-ind">
           <div class="ios-row-icon">${ICONS.tv}</div>
           <div class="ios-row-body">
-            <div class="ios-row-title">TV — Cada jugador con su teléfono</div>
-            <div class="ios-row-sub">Escanean el QR y cada quien controla su color (también controlable desde la TV)</div>
+            <div class="ios-row-title">${t('tvIndTitle')}</div>
+            <div class="ios-row-sub">${t('tvIndSub')}</div>
           </div>
           <span class="ios-chevron">›</span>
         </button>
         <button class="ios-row" id="btn-tv-create-shared">
           <div class="ios-row-icon">${ICONS.phone}</div>
           <div class="ios-row-body">
-            <div class="ios-row-title">TV — Un solo teléfono para todos</div>
-            <div class="ios-row-sub">Un único celular sirve como mando compartido que van pasando turno a turno</div>
+            <div class="ios-row-title">${t('tvSharedTitle')}</div>
+            <div class="ios-row-sub">${t('tvSharedSub')}</div>
           </div>
           <span class="ios-chevron">›</span>
         </button>
       </div>
 
-      <div class="ios-section-label">CONECTAR ESTE TELÉFONO COMO REMOTE</div>
+      <div class="ios-section-label">${t('connectPhoneSection')}</div>
       <div class="ios-group">
         <div class="ios-row" style="cursor:default;">
           <div class="ios-row-icon">${ICONS.phone}</div>
           <div class="ios-row-body">
-            <div class="ios-row-title">Unirse a una TV por código</div>
+            <div class="ios-row-title">${t('joinTvByCode')}</div>
             <div style="margin-top:8px;display:flex;gap:10px;flex-wrap:wrap;">
-              <input class="input-field" id="remote-name" placeholder="Tu nombre" maxlength="16" value="${app.playerName}" style="flex:1;min-width:130px;" />
-              <input class="input-field input-code" id="remote-code" placeholder="CÓDIGO" maxlength="4" />
+              <input class="input-field" id="remote-name" placeholder="${t('yourName')}" maxlength="16" value="${app.playerName}" style="flex:1;min-width:130px;" />
+              <input class="input-field input-code" id="remote-code" placeholder="XXXX" maxlength="4" />
               <button class="neu-btn" id="btn-join-remote">${t('connectRemote')}</button>
             </div>
           </div>
@@ -965,18 +965,14 @@ function renderHome() {
     tabContent = `
       <h2 class="font-display" style="font-size:1.85rem;color:var(--brand-gold-light);padding:0 6px;">${t('settingsTitle')}</h2>
 
-      <div class="ios-section-label">APLICACIÓN (${dev.name.toUpperCase()})</div>
+      <div class="ios-section-label">${t('secApp')} (${dev.name.toUpperCase()})</div>
       <div class="ios-group">
         <button class="ios-row" id="set-install-app">
           <img src="/icon.svg" alt="Ícono Héroes del Portal" class="install-app-icon-preview" />
           <div class="ios-row-body">
-            <div class="ios-row-title">${dev.isStandalone ? 'App Instalada ✓' : `Instalar App en ${dev.name}`}</div>
+            <div class="ios-row-title">${dev.isStandalone ? t('appInstalled') : `${t('installOn')} ${dev.name}`}</div>
             <div class="ios-row-sub">
-              ${
-                dev.isStandalone
-                  ? 'Se actualiza automáticamente desde GitHub / Netlify'
-                  : 'Crea el ícono en tu pantalla de inicio y úsala a pantalla completa'
-              }
+              ${dev.isStandalone ? t('installInstalledSub') : t('installSub')}
             </div>
           </div>
           <span class="ios-chevron">›</span>
@@ -995,87 +991,95 @@ function renderHome() {
         </button>
       </div>
 
-      <div class="ios-section-label">APARIENCIA Y TABLERO</div>
+      <div class="ios-section-label">${t('secAppearance')}</div>
       <div class="ios-group">
         <button class="ios-row" id="set-board">
           <div class="ios-row-icon">${ICONS.palette}</div>
           <div class="ios-row-body">
-            <div class="ios-row-title">Tablero activo</div>
-            <div class="ios-row-sub">${getBoardSkinName()} — carga tu propia imagen o cambia estilo</div>
+            <div class="ios-row-title">${t('activeBoard')}</div>
+            <div class="ios-row-sub">${getBoardSkinName()} — ${t('activeBoardSub')}</div>
           </div>
           <span class="ios-chevron">›</span>
         </button>
         <button class="ios-row" id="set-board-builder">
           <div class="ios-row-icon">${ICONS.cube}</div>
           <div class="ios-row-body">
-            <div class="ios-row-title">Taller de Tableros</div>
-            <div class="ios-row-sub">Ensambla tu tablero subiendo casillas, portales, nexo y bases con guías</div>
+            <div class="ios-row-title">${t('boardBuilder')}</div>
+            <div class="ios-row-sub">${t('boardBuilderSub')}</div>
           </div>
           <span class="ios-chevron">›</span>
         </button>
         <button class="ios-row" id="set-default-view">
           <div class="ios-row-icon">${ICONS.cube}</div>
           <div class="ios-row-body">
-            <div class="ios-row-title">Vista predeterminada al iniciar</div>
-            <div class="ios-row-sub">Actual: ${app.viewMode === '3d' ? '3D Interactivo (Three.js)' : '2D Clásico'}</div>
+            <div class="ios-row-title">${t('defaultView')}</div>
+            <div class="ios-row-sub">${t('defaultViewCurrent')} ${app.viewMode === '3d' ? t('view3dDesc') : t('view2dDesc')}</div>
           </div>
           <span class="ios-chevron">›</span>
         </button>
       </div>
 
-      <div class="ios-section-label">AUDIO Y SENSACIONES</div>
+      <div class="ios-section-label">${t('secAudio')}</div>
       <div class="ios-group">
         <button class="ios-row" id="set-music">
           <div class="ios-row-icon">${ICONS.sound}</div>
           <div class="ios-row-body">
-            <div class="ios-row-title">Música misteriosa del menú</div>
-            <div class="ios-row-sub">Melodía tranquila de arpa inspirada en Zelda y Final Fantasy</div>
+            <div class="ios-row-title">${t('menuMusic')}</div>
+            <div class="ios-row-sub">${t('menuMusicSub')}</div>
           </div>
           <div class="ios-switch ${!isMusicMuted() ? 'on' : ''}"></div>
         </button>
         <button class="ios-row" id="set-audio">
           <div class="ios-row-icon">${ICONS.sound}</div>
           <div class="ios-row-body">
-            <div class="ios-row-title">Efectos de sonido RPG</div>
-            <div class="ios-row-sub">Dados, capturas, portales, subida de nivel y fanfarria</div>
+            <div class="ios-row-title">${t('sfxAudio')}</div>
+            <div class="ios-row-sub">${t('sfxAudioSub')}</div>
           </div>
           <div class="ios-switch ${!isMuted() ? 'on' : ''}"></div>
         </button>
         <button class="ios-row" id="set-shake">
           <div class="ios-row-icon">${ICONS.phone}</div>
           <div class="ios-row-body">
-            <div class="ios-row-title">Agitar teléfono para tirar</div>
-            <div class="ios-row-sub">Activa el sensor de movimiento al usar el Modo Mando</div>
+            <div class="ios-row-title">${t('shakeToRoll')}</div>
+            <div class="ios-row-sub">${t('shakeToRollSub')}</div>
           </div>
           <div class="ios-switch ${app.shakeEnabled ? 'on' : ''}"></div>
         </button>
       </div>
 
-      <div class="ios-section-label">GRIMORIO Y FICHAS PERSONALIZADAS</div>
+      <div class="ios-section-label">${t('secRules')}</div>
       <div class="ios-group">
         <button class="ios-row" id="set-rules">
           <div class="ios-row-icon">${ICONS.book}</div>
           <div class="ios-row-body">
-            <div class="ios-row-title">Grimorio de Reglas</div>
-            <div class="ios-row-sub">Habilidades Épicas, Codicia, Dominación, Progreso y Portales</div>
+            <div class="ios-row-title">${t('rulesGrimoire')}</div>
+            <div class="ios-row-sub">${t('rulesGrimoireSub')}</div>
           </div>
           <span class="ios-chevron">›</span>
         </button>
         <div class="ios-row" style="cursor:default;">
           <div class="ios-row-icon">${ICONS.folder}</div>
           <div class="ios-row-body">
-            <div class="ios-row-title">Fichas PNG circulares locales</div>
+            <div class="ios-row-title">${t('localPawnsTitle')}</div>
             <div class="ios-row-sub" style="word-break:break-all;">public/assets/pawns/ (morado.png, azul.png, verde.png, amarillo.png)</div>
           </div>
         </div>
       </div>
 
-      <div class="ios-section-label">PROYECTO EN GITHUB</div>
+      <div class="ios-section-label">${t('githubSection')}</div>
       <div class="ios-group">
         <div class="ios-row" style="cursor:default;justify-content:space-between;flex-wrap:wrap;gap:12px;">
           <div class="ios-row-body">
-            <div class="ios-row-title">Héroes del Portal 2.0 (Open Source)</div>
-            <div class="ios-row-sub">Apoya el proyecto con una estrella, reporta ideas o descarga actualizaciones</div>
+            <div class="ios-row-title">${t('githubTitle')}</div>
+            <div class="ios-row-sub">${t('githubSub')}</div>
+            <a
+              href="https://eduardoherrero2026resumen.netlify.app"
+              target="_blank"
+              rel="noopener noreferrer"
+              style="margin-top:6px;display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;background:rgba(251,146,60,0.14);border:1px solid rgba(251,146,60,0.48);color:#fb923c;font-size:0.86rem;font-weight:800;letter-spacing:0.06em;text-decoration:none;"
+            >
+              ✦ @postalon ↗
+            </a>
           </div>
           ${renderGithubRainbowBtn()}
         </div>
@@ -1289,37 +1293,37 @@ function renderLocalSetup() {
       <div class="lobby-grid">
         <div class="surface-card">
           <div class="config-group">
-            <div class="section-title">Jugadores</div>
+            <div class="section-title">${t('players')}</div>
             <div class="pill-row">
               ${[2, 3, 4]
                 .map(
                   (n) =>
-                    `<button class="pill-toggle ${cfg.numPlayers === n ? 'active' : ''}" data-num-players="${n}">${n} Jugadores</button>`
+                    `<button class="pill-toggle ${cfg.numPlayers === n ? 'active' : ''}" data-num-players="${n}">${n} ${t('players')}</button>`
                 )
                 .join('')}
             </div>
           </div>
 
           <div class="config-group">
-            <div class="section-title">Fichas por Jugador</div>
+            <div class="section-title">${t('pawnsPerPlayer')}</div>
             <div class="pill-row">
               ${[3, 4, 5]
                 .map(
                   (n) =>
-                    `<button class="pill-toggle ${cfg.numPawnsPerPlayer === n ? 'active' : ''}" data-num-pawns="${n}">${n} Fichas</button>`
+                    `<button class="pill-toggle ${cfg.numPawnsPerPlayer === n ? 'active' : ''}" data-num-pawns="${n}">${n} ${t('pawns')}</button>`
                 )
                 .join('')}
             </div>
           </div>
 
           <div class="config-group">
-            <div class="section-title">Pactos Arcanos (Modos)</div>
+            <div class="section-title">${t('modes')}</div>
             <div class="pill-row">
               ${[
-                ['epic', 'Épico'],
-                ['codicia', 'Codicia'],
-                ['dominacion', 'Dominación (11)'],
-                ['progreso', 'Progreso'],
+                ['epic', t('modeEpic')],
+                ['codicia', t('modeCodicia')],
+                ['dominacion', t('modeDominacion')],
+                ['progreso', t('modeProgreso')],
               ]
                 .map(
                   ([key, label]) =>
@@ -1332,7 +1336,7 @@ function renderLocalSetup() {
           ${
             cfg.modes.codicia
               ? `<div class="config-group">
-                  <div class="section-title">Valor de Ficha (Codicia)</div>
+                  <div class="section-title">${t('pawnValueLabel')}</div>
                   <input type="number" class="input-field" id="local-pawn-value" value="${cfg.pawnValue}" min="1" style="width:120px" />
                 </div>`
               : ''
@@ -1341,7 +1345,7 @@ function renderLocalSetup() {
           ${
             cfg.modes.dominacion
               ? `<div class="config-group">
-                  <div class="section-title">Capturas para Ganar (Dominación)</div>
+                  <div class="section-title">${t('domTargetLabel')}</div>
                   <div class="pill-row" style="align-items:center;">
                     ${[5, 8, 11, 15]
                       .map(
@@ -1357,17 +1361,20 @@ function renderLocalSetup() {
         </div>
 
         <div class="surface-card">
-          <div class="section-title">Jugadores, Bots y Habilidades</div>
+          <div class="section-title">${t('playersBotsAbilities')}</div>
           <div class="seats-grid">
             ${cfg.playerColors
               .map((color) => {
                 const theme = COLOR_THEMES[color];
                 const isNpc = cfg.playerIsNpc[color];
                 const ab = cfg.playerAbilities[color]?.name || abilityNames[0];
+                const abTpl = EPIC_ABILITIES[ab] || {};
+                const isFiniteAb = abTpl.uses !== Infinity;
+                const curUses = cfg.playerAbilities[color]?.uses ?? abTpl.uses;
                 return `
                   <div class="seat-card" style="--seat-color:${theme.hex}">
                     <div class="seat-header">
-                      <span class="seat-name">${crestBadgeHTML(color)} ${theme.name}</span>
+                      <span class="seat-name">${crestBadgeHTML(color)} ${tColor(color)}</span>
                       <button class="btn btn-sm" data-toggle-npc="${color}">
                         ${isNpc ? `${ICONS.bot} ${t('bot')}` : `${ICONS.human} ${t('human')}`}
                       </button>
@@ -1376,9 +1383,20 @@ function renderLocalSetup() {
                       cfg.modes.epic
                         ? `<select class="seat-select" data-ability-color="${color}">
                             ${abilityNames
-                              .map((a) => `<option value="${a}" ${a === ab ? 'selected' : ''}>${EPIC_ABILITIES[a].icon} ${a}</option>`)
+                              .map((a) => `<option value="${a}" ${a === ab ? 'selected' : ''}>${EPIC_ABILITIES[a].icon} ${tAbilityName(a)}</option>`)
                               .join('')}
-                          </select>`
+                          </select>
+                          ${
+                            isFiniteAb
+                              ? `<div class="ability-uses-row">
+                                  <span class="ability-uses-label">${t('usesLabel')}</span>
+                                  <button type="button" class="btn btn-sm ab-use-btn" data-ab-dec="${color}" aria-label="Reducir usos">−</button>
+                                  <span class="ability-uses-val">${curUses === -1 ? '∞' : curUses}</span>
+                                  <button type="button" class="btn btn-sm ab-use-btn" data-ab-inc="${color}" aria-label="Aumentar usos">+</button>
+                                  <button type="button" class="btn btn-sm ab-use-btn ${curUses === -1 ? 'btn-primary' : ''}" data-ab-inf="${color}" title="Usos infinitos">∞</button>
+                                </div>`
+                              : ''
+                          }`
                         : ''
                     }
                   </div>
@@ -1448,7 +1466,39 @@ function renderLocalSetup() {
   });
   document.querySelectorAll('[data-ability-color]').forEach((sel) => {
     sel.onchange = () => {
-      cfg.playerAbilities[sel.dataset.abilityColor] = { name: sel.value };
+      const tpl = EPIC_ABILITIES[sel.value];
+      cfg.playerAbilities[sel.dataset.abilityColor] = {
+        name: sel.value,
+        uses: tpl?.uses === Infinity ? -1 : tpl?.uses ?? 3,
+      };
+      render();
+    };
+  });
+  document.querySelectorAll('[data-ab-dec]').forEach((b) => {
+    b.onclick = () => {
+      const c = b.dataset.abDec;
+      const cur = cfg.playerAbilities[c] || { name: abilityNames[0], uses: 3 };
+      const next = cur.uses === -1 ? 3 : Math.max(1, (cur.uses ?? 3) - 1);
+      cfg.playerAbilities[c] = { ...cur, uses: next };
+      render();
+    };
+  });
+  document.querySelectorAll('[data-ab-inc]').forEach((b) => {
+    b.onclick = () => {
+      const c = b.dataset.abInc;
+      const cur = cfg.playerAbilities[c] || { name: abilityNames[0], uses: 3 };
+      const next = cur.uses === -1 ? 4 : Math.min(15, (cur.uses ?? 3) + 1);
+      cfg.playerAbilities[c] = { ...cur, uses: next };
+      render();
+    };
+  });
+  document.querySelectorAll('[data-ab-inf]').forEach((b) => {
+    b.onclick = () => {
+      const c = b.dataset.abInf;
+      const cur = cfg.playerAbilities[c] || { name: abilityNames[0], uses: 3 };
+      const tpl = EPIC_ABILITIES[cur.name];
+      cfg.playerAbilities[c] = { ...cur, uses: cur.uses === -1 ? (tpl?.uses ?? 3) : -1 };
+      render();
     };
   });
   document.getElementById('btn-start-local').onclick = () => {
@@ -1558,6 +1608,9 @@ function renderLobby() {
                 const seat = room.seats[color];
                 const isMine = seat.socketId === app.mySocketId;
                 const ab = cfg.playerAbilities?.[color]?.name || abilityNames[0];
+                const abTpl = EPIC_ABILITIES[ab] || {};
+                const isFiniteAb = abTpl.uses !== Infinity;
+                const curUses = cfg.playerAbilities?.[color]?.uses ?? abTpl.uses;
                 return `
                   <div class="seat-card" style="--seat-color:${theme.hex}">
                     <div class="seat-header">
@@ -1579,7 +1632,18 @@ function renderLobby() {
                             ${abilityNames
                               .map((a) => `<option value="${a}" ${a === ab ? 'selected' : ''}>${EPIC_ABILITIES[a].icon} ${a}</option>`)
                               .join('')}
-                          </select>`
+                          </select>
+                          ${
+                            isFiniteAb
+                              ? `<div class="ability-uses-row">
+                                  <span class="ability-uses-label">Usos:</span>
+                                  <button type="button" class="btn btn-sm ab-use-btn" data-r-ab-dec="${color}">−</button>
+                                  <span class="ability-uses-val">${curUses === -1 ? '∞' : curUses}</span>
+                                  <button type="button" class="btn btn-sm ab-use-btn" data-r-ab-inc="${color}">+</button>
+                                  <button type="button" class="btn btn-sm ab-use-btn ${curUses === -1 ? 'btn-primary' : ''}" data-r-ab-inf="${color}">∞</button>
+                                </div>`
+                              : ''
+                          }`
                         : ''
                     }
                   </div>
@@ -1664,7 +1728,36 @@ function renderLobby() {
   });
   document.querySelectorAll('[data-r-ab]').forEach((sel) => {
     sel.onchange = () => {
-      app.socket?.emit('room:updateConfig', { playerAbilities: { [sel.dataset.rAb]: { name: sel.value } } });
+      const tpl = EPIC_ABILITIES[sel.value];
+      app.socket?.emit('room:updateConfig', {
+        playerAbilities: { [sel.dataset.rAb]: { name: sel.value, uses: tpl?.uses === Infinity ? -1 : tpl?.uses ?? 3 } },
+      });
+    };
+  });
+  document.querySelectorAll('[data-r-ab-dec]').forEach((b) => {
+    b.onclick = () => {
+      const c = b.dataset.rAbDec;
+      const cur = cfg.playerAbilities?.[c] || { name: abilityNames[0], uses: 3 };
+      const next = cur.uses === -1 ? 3 : Math.max(1, (cur.uses ?? 3) - 1);
+      app.socket?.emit('room:updateConfig', { playerAbilities: { [c]: { ...cur, uses: next } } });
+    };
+  });
+  document.querySelectorAll('[data-r-ab-inc]').forEach((b) => {
+    b.onclick = () => {
+      const c = b.dataset.rAbInc;
+      const cur = cfg.playerAbilities?.[c] || { name: abilityNames[0], uses: 3 };
+      const next = cur.uses === -1 ? 4 : Math.min(15, (cur.uses ?? 3) + 1);
+      app.socket?.emit('room:updateConfig', { playerAbilities: { [c]: { ...cur, uses: next } } });
+    };
+  });
+  document.querySelectorAll('[data-r-ab-inf]').forEach((b) => {
+    b.onclick = () => {
+      const c = b.dataset.rAbInf;
+      const cur = cfg.playerAbilities?.[c] || { name: abilityNames[0], uses: 3 };
+      const tpl = EPIC_ABILITIES[cur.name];
+      app.socket?.emit('room:updateConfig', {
+        playerAbilities: { [c]: { ...cur, uses: cur.uses === -1 ? (tpl?.uses ?? 3) : -1 } },
+      });
     };
   });
   document.querySelectorAll('[data-claim]').forEach((b) => {
@@ -1783,8 +1876,9 @@ function updateGameUI() {
   const toastMain = document.getElementById('toast-main');
   const toastSub = document.getElementById('toast-sub');
   if (toastMain && st.lastMessage) {
-    toastMain.textContent = st.lastMessage.main || '';
-    toastSub.textContent = st.lastMessage.sub ? `• ${st.lastMessage.sub}` : '';
+    const trMsg = tGameMsg(st.lastMessage);
+    toastMain.textContent = trMsg.main || '';
+    toastSub.textContent = trMsg.sub ? `• ${trMsg.sub}` : '';
   }
 
   const boardInteractive = canAct && (st.phase === 'selecting_pawn' || app.shieldSelecting);
@@ -1798,19 +1892,19 @@ function updateGameUI() {
   if (turnCard) {
     turnCard.style.setProperty('--turn-color', theme.hex);
     turnCard.innerHTML = `
-      <div style="font-size:0.74rem;color:var(--label-secondary);text-transform:uppercase;letter-spacing:0.08em;">Turno Actual</div>
+      <div style="font-size:0.74rem;color:var(--label-secondary);text-transform:uppercase;letter-spacing:0.08em;">${t('currentTurn')}</div>
       <div class="font-display" style="font-size:1.25rem;color:${theme.light};margin-top:6px;display:flex;align-items:center;justify-content:center;gap:8px;">
-        ${crestBadgeHTML(activeColor)} ${st.playerNames[activeColor]}
+        ${crestBadgeHTML(activeColor)} ${tPlayerName(st.playerNames[activeColor], activeColor)}
       </div>
       <div style="font-size:0.82rem;color:var(--label-secondary);margin-top:4px;">
         ${
           st.phase === 'waiting_roll'
             ? isTv
-              ? 'Tira desde el teléfono o directo aquí en TV'
-              : 'Haz clic en el dado para tirar'
+              ? t('tvRollHint')
+              : t('clickDiceToRoll')
             : st.phase === 'selecting_pawn'
-              ? `Elige una ficha (${st.diceRoll} pasos)`
-              : 'Elige una opción...'
+              ? `${t('choosePawnSteps')} (${st.diceRoll} ${t('stepsWord')})`
+              : t('chooseOption')
         }
       </div>
     `;
@@ -1830,7 +1924,7 @@ function updateGameUI() {
     diceActions.innerHTML = `
       ${
         st.diceRoll && st.diceRoll !== st.originalRoll
-          ? `<span class="tag-badge">Velocidad +1 → ${st.diceRoll} pasos</span>`
+          ? `<span class="tag-badge">${tAbilityName('Velocidad +1')} → ${st.diceRoll} ${t('stepsWord')}</span>`
           : ''
       }
       <button class="neu-btn" style="width:100%" id="btn-roll-dice" ${
@@ -1839,24 +1933,20 @@ function updateGameUI() {
       ${
         isTv
           ? `<div style="font-size:0.78rem;color:var(--label-secondary);text-align:center;">
-              ${
-                app.room?.roomMode === 'tv-shared'
-                  ? '📱 Teléfono compartido + control en TV activo'
-                  : '📱 Teléfonos individuales + control en TV activo'
-              }
+              ${app.room?.roomMode === 'tv-shared' ? t('tvSharedActive') : t('tvIndActive')}
             </div>`
           : ''
       }
       ${
         canUseProgressShield
           ? `<button class="btn btn-sm" style="width:100%" id="btn-shield-toggle">
-              ${app.shieldSelecting ? 'Cancelar Escudo' : '🛡️ Activar Escudo (Nv.2)'}
+              ${app.shieldSelecting ? t('shieldCancel') : t('shieldActivate')}
             </button>`
           : ''
       }
       ${
         canAct && st.phase === 'selecting_pawn'
-          ? `<button class="btn btn-sm btn-danger" style="width:100%" id="btn-failsafe">Finalizar Turno</button>`
+          ? `<button class="btn btn-sm btn-danger" style="width:100%" id="btn-failsafe">${t('endTurn')}</button>`
           : ''
       }
     `;
@@ -1908,16 +1998,16 @@ function updateGameUI() {
         return `
           <div class="player-mini ${isAct ? 'is-active' : ''}" style="--p-color:${theme.hex}">
             <div class="player-mini-top">
-              <span style="display:inline-flex;align-items:center;gap:7px;">${crestBadgeHTML(color)} ${st.playerNames[color]}</span>
+              <span style="display:inline-flex;align-items:center;gap:7px;">${crestBadgeHTML(color)} ${tPlayerName(st.playerNames[color], color)}</span>
               <div style="display:inline-flex;align-items:center;gap:6px;">
-                <button class="ingame-npc-btn ${isBot ? 'is-bot' : ''}" data-ingame-npc="${color}" title="Cambiar entre Autómata y Humano">
+                <button class="ingame-npc-btn ${isBot ? 'is-bot' : ''}" data-ingame-npc="${color}" title="${t('human')} / ${t('bot')}">
                   ${isBot ? `${ICONS.bot} ${t('bot')}` : `${ICONS.human} ${t('human')}`}
                 </button>
                 <span style="display:inline-flex;align-items:center;gap:4px;">${ICONS.goalStar} ${finished}/${st.numPawnsPerPlayer}</span>
               </div>
             </div>
             <div class="player-mini-meta">
-              ${st.modes.epic && ab ? `<span style="display:inline-flex;align-items:center;gap:4px;">${ab.svg || EPIC_ABILITIES[ab.name]?.svg || ab.icon} ${ab.name} (${ab.uses === -1 ? '∞' : ab.uses})</span>` : ''}
+              ${st.modes.epic && ab ? `<span style="display:inline-flex;align-items:center;gap:4px;">${ab.svg || EPIC_ABILITIES[ab.name]?.svg || ab.icon} ${tAbilityName(ab.name)} (${ab.uses === -1 ? '∞' : ab.uses})</span>` : ''}
               ${st.modes.codicia ? `<span>💰 ${formatCodicia(st.earnings[color] || 0)}</span>` : ''}
               ${st.modes.dominacion ? `<span>⚔️ ${st.scores.dominacion[color] || 0}/${st.dominacionTarget || 11}</span>` : ''}
               ${st.modes.progreso ? `<span>📈 Nv.${st.playerLevels[color] || 0}</span>` : ''}
@@ -2058,24 +2148,145 @@ function renderGameModals() {
 
   if (st.winner) {
     const wt = COLOR_THEMES[st.winner];
+    const wStats = st.stats?.[st.winner] || { stepsMoved: 0, captures: 0, deaths: 0, portalsUsed: 0, sixesRolled: 0 };
+    const winnerName = st.playerNames[st.winner];
+    const statsRows = st.playerColors
+      .map((c) => {
+        const th = COLOR_THEMES[c];
+        const ps = st.stats?.[c] || { stepsMoved: 0, captures: 0, deaths: 0, portalsUsed: 0 };
+        const isWin = c === st.winner;
+        return `
+          <tr class="${isWin ? 'victory-row-winner' : ''}">
+            <td style="text-align:left;font-weight:700;color:${th.light};">
+              ${isWin ? '👑 ' : ''}${st.playerNames[c]}
+            </td>
+            <td>${ps.stepsMoved}</td>
+            <td>${ps.captures}</td>
+            <td>${ps.deaths}</td>
+            <td>${ps.portalsUsed}</td>
+            ${st.modes.codicia ? `<td>${formatCodicia(st.earnings[c] || 0)}</td>` : ''}
+          </tr>
+        `;
+      })
+      .join('');
+
     modalRoot.innerHTML = `
-      <div class="modal-overlay">
-        <div class="modal-card liquid-glass">
-          <div style="font-size:3.2rem;">👑</div>
-          <h2 class="font-display" style="color:${wt.light};font-size:1.75rem;">¡${st.playerNames[st.winner]} Gana!</h2>
-          <p style="color:var(--label-secondary);">La victoria es tuya.</p>
-          ${
-            st.modes.codicia
-              ? `<div style="text-align:left;background:var(--surface-canvas);padding:12px;border-radius:12px;font-size:0.88rem;">
-                  <strong>Resumen de Codicia:</strong><br/>
-                  ${st.playerColors.map((c) => `${COLOR_THEMES[c].emoji} ${st.playerNames[c]}: ${formatCodicia(st.earnings[c] || 0)}`).join('<br/>')}
-                </div>`
-              : ''
-          }
-          <button class="btn btn-primary" id="btn-play-again">Jugar de Nuevo</button>
+      <div class="modal-overlay victory-overlay" style="--win-hex:${wt.hex};--win-light:${wt.light};--win-glow:${wt.glow};">
+        <canvas id="victory-confetti" class="victory-confetti-canvas"></canvas>
+        <div class="modal-card liquid-glass victory-card">
+          <div class="victory-crown-burst">
+            <div class="victory-halo"></div>
+            <div class="victory-crown-icon">👑</div>
+          </div>
+          <div class="victory-kicker">${t('championKicker')}</div>
+          <h2 class="font-display victory-title" style="color:${wt.light};">¡${winnerName} ${t('winsExcl')}!</h2>
+          <p class="victory-subtitle">${st.turnNumber || 1} turns</p>
+
+          <div class="victory-highlights">
+            <div class="victory-stat-pill">
+              <span class="vsp-num">${wStats.stepsMoved}</span>
+              <span class="vsp-lbl">${t('statSteps')}</span>
+            </div>
+            <div class="victory-stat-pill">
+              <span class="vsp-num">${wStats.captures}</span>
+              <span class="vsp-lbl">${t('statCaptures')}</span>
+            </div>
+            <div class="victory-stat-pill">
+              <span class="vsp-num">${wStats.deaths}</span>
+              <span class="vsp-lbl">${t('statDeaths')}</span>
+            </div>
+            <div class="victory-stat-pill">
+              <span class="vsp-num">${wStats.portalsUsed}</span>
+              <span class="vsp-lbl">${t('statPortals')}</span>
+            </div>
+            <div class="victory-stat-pill">
+              <span class="vsp-num">${wStats.sixesRolled}</span>
+              <span class="vsp-lbl">${t('statSixes')}</span>
+            </div>
+          </div>
+
+          <div class="victory-table-wrap">
+            <table class="victory-stats-table">
+              <thead>
+                <tr>
+                  <th style="text-align:left;">${t('playerCol')}</th>
+                  <th>👣</th>
+                  <th>⚔️</th>
+                  <th>💀</th>
+                  <th>🌀</th>
+                  ${st.modes.codicia ? '<th>💰</th>' : ''}
+                </tr>
+              </thead>
+              <tbody>${statsRows}</tbody>
+            </table>
+          </div>
+
+          <div class="victory-actions">
+            <button class="btn" id="btn-share-victory">${t('shareVictory')}</button>
+            <button class="neu-btn" id="btn-play-again">${t('playAgain')}</button>
+          </div>
         </div>
       </div>
     `;
+
+    // Animación de confeti dorado + color del ganador
+    const canvas = document.getElementById('victory-confetti');
+    if (canvas) {
+      const ctx2d = canvas.getContext('2d');
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      const palette = ['#f7dc6f', '#f1c40f', wt.hex, wt.light, '#ffffff', '#34d399'];
+      const particles = Array.from({ length: 110 }, () => ({
+        x: Math.random() * canvas.width,
+        y: Math.random() * -canvas.height,
+        w: 6 + Math.random() * 8,
+        h: 4 + Math.random() * 6,
+        vx: (Math.random() - 0.5) * 2.4,
+        vy: 2.2 + Math.random() * 3.8,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 0.16,
+        color: palette[Math.floor(Math.random() * palette.length)],
+      }));
+      let confettiRaf = null;
+      const drawConfetti = () => {
+        if (!document.getElementById('victory-confetti')) {
+          cancelAnimationFrame(confettiRaf);
+          return;
+        }
+        ctx2d.clearRect(0, 0, canvas.width, canvas.height);
+        for (const p of particles) {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.rot += p.vrot;
+          if (p.y > canvas.height + 20) {
+            p.y = -20;
+            p.x = Math.random() * canvas.width;
+          }
+          ctx2d.save();
+          ctx2d.translate(p.x, p.y);
+          ctx2d.rotate(p.rot);
+          ctx2d.fillStyle = p.color;
+          ctx2d.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+          ctx2d.restore();
+        }
+        confettiRaf = requestAnimationFrame(drawConfetti);
+      };
+      drawConfetti();
+    }
+
+    document.getElementById('btn-share-victory').onclick = async () => {
+      const shareText = `👑 ¡${winnerName} ganó en Héroes del Portal - No Te Enojes!\n👣 ${wStats.stepsMoved} casillas • ⚔️ ${wStats.captures} capturas • 💀 ${wStats.deaths} muertes • 🌀 ${wStats.portalsUsed} portales\n🎮 Juega gratis: https://heroesdelportal.netlify.app`;
+      try {
+        if (navigator.share) {
+          await navigator.share({ title: '¡Victoria en Héroes del Portal!', text: shareText, url: 'https://heroesdelportal.netlify.app' });
+        } else {
+          await navigator.clipboard.writeText(shareText);
+          const btn = document.getElementById('btn-share-victory');
+          if (btn) btn.textContent = '✓ ¡Copiado para presumir!';
+        }
+      } catch {}
+    };
+
     document.getElementById('btn-play-again').onclick = () => {
       if (app.transport === 'online') app.socket?.emit('room:playAgain');
       else {
@@ -2093,10 +2304,10 @@ function renderGameModals() {
       modalRoot.innerHTML = `
         <div class="modal-overlay">
           <div class="modal-card liquid-glass">
-            <h3 class="font-display">Maestro Estratégico</h3>
-            <p style="color:var(--label-secondary)">¿Cómo deseas usar tu tirada?</p>
-            <button class="btn btn-primary" id="dec-normal">Mover ${d.normalMove} casillas</button>
-            <button class="btn" id="dec-split">Dividir (${d.split1} y ${d.split2})</button>
+            <h3 class="font-display">${t('strategicTitle')}</h3>
+            <p style="color:var(--label-secondary)">${t('strategicSub')}</p>
+            <button class="btn btn-primary" id="dec-normal">${d.normalMove}</button>
+            <button class="btn" id="dec-split">${d.split1} + ${d.split2}</button>
           </div>
         </div>
       `;
@@ -2108,10 +2319,10 @@ function renderGameModals() {
       modalRoot.innerHTML = `
         <div class="modal-overlay">
           <div class="modal-card liquid-glass">
-            <h3 class="font-display">Portal Arcano</h3>
-            <p style="color:var(--label-secondary)">¿Deseas entrar al Nexo Central?</p>
-            <button class="btn btn-primary" id="dec-portal-yes">Entrar al Portal ${d.useAbility ? '(Habilidad)' : ''}</button>
-            <button class="btn" id="dec-portal-no">Mover Normal</button>
+            <h3 class="font-display">${t('portalTitle')}</h3>
+            <p style="color:var(--label-secondary)">${t('portalSub')}</p>
+            <button class="btn btn-primary" id="dec-portal-yes">${t('enterPortalBtn')}</button>
+            <button class="btn" id="dec-portal-no">${t('skipPortalBtn')}</button>
           </div>
         </div>
       `;
@@ -2123,10 +2334,10 @@ function renderGameModals() {
       modalRoot.innerHTML = `
         <div class="modal-overlay">
           <div class="modal-card liquid-glass">
-            <h3 class="font-display">Entrada a la Meta</h3>
-            <p style="color:var(--label-secondary)">Te quedan ${d.remainingSteps} paso(s). ¿Quieres entrar a tu camino final?</p>
-            <button class="btn btn-primary" id="dec-entry-yes">Entrar a la Meta</button>
-            <button class="btn" id="dec-entry-no">Continuar por el tablero</button>
+            <h3 class="font-display">${t('entryTitle')}</h3>
+            <p style="color:var(--label-secondary)">${t('entrySub')} (${d.remainingSteps})</p>
+            <button class="btn btn-primary" id="dec-entry-yes">${t('enterFinalBtn')}</button>
+            <button class="btn" id="dec-entry-no">${t('keepGoingBtn')}</button>
           </div>
         </div>
       `;

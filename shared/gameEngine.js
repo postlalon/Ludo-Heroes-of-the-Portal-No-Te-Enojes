@@ -36,6 +36,7 @@ export function createInitialState(config = {}) {
   const captureLog = {};
   const debts = {};
   const earnings = {};
+  const stats = {};
 
   const abilityKeys = Object.keys(EPIC_ABILITIES);
 
@@ -48,6 +49,14 @@ export function createInitialState(config = {}) {
     consecutiveSixes[color] = 0;
     dominacionScores[color] = 0;
     earnings[color] = 0;
+    stats[color] = {
+      stepsMoved: 0,
+      captures: 0,
+      deaths: 0,
+      portalsUsed: 0,
+      sixesRolled: 0,
+      shieldsBlocked: 0,
+    };
 
     captureLog[color] = {};
     debts[color] = {};
@@ -62,9 +71,9 @@ export function createInitialState(config = {}) {
     const template = EPIC_ABILITIES[chosenAbility] || EPIC_ABILITIES[abilityKeys[0]];
     const rawUses = config.playerAbilities?.[color]?.uses;
     const uses =
-      template.uses === Infinity
+      template.uses === Infinity || rawUses === INF_USES
         ? INF_USES
-        : Number.isInteger(rawUses) && rawUses > 0
+        : Number.isInteger(rawUses) && rawUses >= 0
           ? rawUses
           : template.uses;
 
@@ -113,6 +122,7 @@ export function createInitialState(config = {}) {
     captureLog,
     debts,
     earnings,
+    stats,
     playerAbilities,
     playerState,
     playerTurnCounts,
@@ -491,6 +501,7 @@ export function rollDice(state, explicitRoll = null) {
   state.originalRoll = finalRoll;
   if (finalRoll === 6) {
     state.consecutiveSixes[color] = (state.consecutiveSixes[color] || 0) + 1;
+    if (state.stats?.[color]) state.stats[color].sixesRolled++;
   } else {
     state.consecutiveSixes[color] = 0;
   }
@@ -616,6 +627,7 @@ function applyReactiveAbilities(state, movedPawn, events) {
     if (state.modes.epic && ownerAbility?.name === 'Lanzador de Ataques' && hasUses(ownerAbility)) {
       if (state.shieldedPawnId === movedPawn.id) {
         state.shieldedPawnId = null;
+        if (state.stats?.[movedPawn.color]) state.stats[movedPawn.color].shieldsBlocked++;
         events.push({ type: 'shield_blocked', color: movedPawn.color, pawnId: movedPawn.id });
         state.lastMessage = { main: '¡Bloqueado!', sub: `${state.playerNames[movedPawn.color]} usó Escudo`, type: 'ability' };
         return true;
@@ -626,6 +638,8 @@ function applyReactiveAbilities(state, movedPawn, events) {
       movedPawn.pathIndex = movedPawn.index;
       movedPawn.finished = false;
       state.grantExtraTurn = true;
+      if (state.stats?.[ownerColor]) state.stats[ownerColor].captures++;
+      if (state.stats?.[movedPawn.color]) state.stats[movedPawn.color].deaths++;
       registerCaptureScoring(state, ownerColor, movedPawn.color);
       updatePlayerProgressLevel(state, movedPawn.color, events);
 
@@ -646,6 +660,7 @@ function applyReactiveAbilities(state, movedPawn, events) {
 function executeCapture(state, capturerPawn, victimPawn, events) {
   if (state.shieldedPawnId === victimPawn.id) {
     state.shieldedPawnId = null;
+    if (state.stats?.[victimPawn.color]) state.stats[victimPawn.color].shieldsBlocked++;
     events.push({ type: 'shield_blocked', color: victimPawn.color, pawnId: victimPawn.id });
     state.lastMessage = { main: '🛡️ ¡Bloqueado!', sub: `${state.playerNames[victimPawn.color]} resistió con Escudo`, type: 'ability' };
     return;
@@ -654,6 +669,7 @@ function executeCapture(state, capturerPawn, victimPawn, events) {
   const victimAbility = state.playerAbilities[victimPawn.color];
   if (state.modes.epic && victimAbility?.name === 'Escudo de Energía' && hasUses(victimAbility)) {
     consumeUse(victimAbility);
+    if (state.stats?.[victimPawn.color]) state.stats[victimPawn.color].shieldsBlocked++;
     events.push({ type: 'shield_blocked', color: victimPawn.color, pawnId: victimPawn.id, ability: 'Escudo de Energía' });
     state.lastMessage = { main: '🛡️ ¡Escudo de Energía!', sub: `${state.playerNames[victimPawn.color]} evitó la captura`, type: 'ability' };
     return;
@@ -664,6 +680,8 @@ function executeCapture(state, capturerPawn, victimPawn, events) {
   victimPawn.finished = false;
   state.grantExtraTurn = true;
 
+  if (state.stats?.[capturerPawn.color]) state.stats[capturerPawn.color].captures++;
+  if (state.stats?.[victimPawn.color]) state.stats[victimPawn.color].deaths++;
   registerCaptureScoring(state, capturerPawn.color, victimPawn.color);
   updatePlayerProgressLevel(state, victimPawn.color, events);
 
@@ -677,7 +695,7 @@ function executeCapture(state, capturerPawn, victimPawn, events) {
 }
 
 function checkCapture(state, movedPawn, events) {
-  if (movedPawn.state !== 'general' || movedPawn.pathIndex === state.startPoints[movedPawn.color]) return;
+  if (movedPawn.state !== 'general') return;
   const others = state.pawns.filter(
     (p) => p.id !== movedPawn.id && p.state === 'general' && p.pathIndex === movedPawn.pathIndex
   );
@@ -840,6 +858,7 @@ function executeFinalPathMove(state, pawn, steps, enteringFromGeneral, events) {
     }
   }
 
+  if (state.stats?.[pawn.color]) state.stats[pawn.color].stepsMoved += pathSteps.length;
   events.push({ type: 'pawn_moved', pawnId: pawn.id, color: pawn.color, steps: pathSteps });
 
   if (pawn.state === 'general' && !pawn.finished) {
@@ -894,6 +913,26 @@ function executeNormalPawnMove(state, pawn, numeroDado, events) {
     let cur = pawn.pathIndex;
     const pathSteps = [];
 
+    // BUGFIX: Si la ficha YA estaba parada exactamente en su casilla de entrada a la meta (◆),
+    // preguntar ANTES de avanzar por el camino general para que no la obligue a dar otra vuelta.
+    if (cur === entryPoint && !state.isSplittingMove && numeroDado > 0) {
+      if (state.playerIsNpc[pawn.color]) {
+        pawn.state = 'final';
+        executeFinalPathMove(state, pawn, numeroDado, true, events);
+        return;
+      } else {
+        state.phase = 'decision_entry';
+        state.movablePawnIds = [];
+        state.pendingDecision = {
+          type: 'entry',
+          pawnId: pawn.id,
+          remainingSteps: numeroDado,
+        };
+        events.push({ type: 'decision_required', color: pawn.color, decision: state.pendingDecision });
+        return;
+      }
+    }
+
     for (let i = 1; i <= numeroDado; i++) {
       const next = (cur + 1) % pathLength;
       pathSteps.push({ state: 'general', pathIndex: next });
@@ -904,6 +943,7 @@ function executeNormalPawnMove(state, pawn, numeroDado, events) {
         const remainingSteps = numeroDado - i;
         if (remainingSteps === 0) break;
 
+        if (state.stats?.[pawn.color]) state.stats[pawn.color].stepsMoved += pathSteps.length;
         events.push({ type: 'pawn_moved', pawnId: pawn.id, color: pawn.color, steps: pathSteps });
 
         if (state.playerIsNpc[pawn.color]) {
@@ -924,6 +964,7 @@ function executeNormalPawnMove(state, pawn, numeroDado, events) {
       }
     }
 
+    if (state.stats?.[pawn.color]) state.stats[pawn.color].stepsMoved += pathSteps.length;
     events.push({ type: 'pawn_moved', pawnId: pawn.id, color: pawn.color, steps: pathSteps });
     const attacked = applyReactiveAbilities(state, pawn, events);
     if (!attacked && !pawn.finished) checkCapture(state, pawn, events);
@@ -1009,6 +1050,7 @@ function enterPortal(state, pawn, useAbility, events) {
   pawn.pathIndex = -1;
   pawn.originPortalId = startSq.isPortal;
   state.lastMovedPawnId = pawn.id;
+  if (state.stats?.[pawn.color]) state.stats[pawn.color].portalsUsed++;
 
   events.push({ type: 'portal_enter', pawnId: pawn.id, color: pawn.color });
   state.lastMessage = { main: '🌀 ¡Al Nexo Central!', sub: `${state.playerNames[pawn.color]} entró al portal`, type: 'portal' };
@@ -1057,6 +1099,7 @@ export function resolveEntryDecision(state, enterMeta) {
       pathSteps.push({ state: 'general', pathIndex: cur });
       pawn.pathIndex = cur;
     }
+    if (state.stats?.[pawn.color]) state.stats[pawn.color].stepsMoved += pathSteps.length;
     events.push({ type: 'pawn_moved', pawnId: pawn.id, color: pawn.color, steps: pathSteps });
     const attacked = applyReactiveAbilities(state, pawn, events);
     if (!attacked && !pawn.finished) checkCapture(state, pawn, events);

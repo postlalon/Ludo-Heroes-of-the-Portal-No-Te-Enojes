@@ -39,23 +39,60 @@ function playTone(freq, duration, type = 'sine', volume = 0.2, delay = 0, slideT
   osc.stop(now + duration + 0.04);
 }
 
-// Melodía relajada y cálida en tonalidad mayor (inspirada en el intro de Zelda: Ocarina of Time)
-// Acordes luminosos Cmaj7 -> Fmaj7 -> G6 -> Cmaj7 + flauta/ocarina suave de notas largas
-const OCARINA_MELODY = [
-  523.25, 659.25, 783.99, 659.25, // C5 - E5 - G5 - E5
-  587.33, 659.25, 523.25, 392.00, // D5 - E5 - C5 - G4
-  440.00, 523.25, 659.25, 587.33, // A4 - C5 - E5 - D5
-  523.25, 587.33, 659.25, 523.25, // C5 - D5 - E5 - C5
+// Música de menú inspirada en Zelda: Ocarina of Time (File Select / Great Fairy's Fountain)
+// Arpegios cristalinos de arpa descendentes sobre acordes cálidos y oníricos (Fmaj7 -> Em7 -> Dm9 -> Cmaj7)
+const FAIRY_ARPEGGIOS = [
+  // Compás 1: Fmaj7 brillante (arpegio en cascada de 16 notas)
+  [880.0, 783.99, 659.25, 587.33, 659.25, 587.33, 523.25, 440.0, 523.25, 440.0, 392.0, 349.23, 440.0, 523.25, 659.25, 783.99],
+  // Compás 2: Em7 etéreo
+  [783.99, 739.99, 587.33, 493.88, 587.33, 493.88, 440.0, 392.0, 440.0, 392.0, 329.63, 293.66, 392.0, 493.88, 587.33, 739.99],
+  // Compás 3: Dm9 nostálgico
+  [739.99, 659.25, 523.25, 440.0, 523.25, 440.0, 392.0, 329.63, 392.0, 349.23, 293.66, 261.63, 349.23, 440.0, 523.25, 659.25],
+  // Compás 4: Cmaj7 / G6 luminoso (resolución serena)
+  [659.25, 587.33, 493.88, 392.0, 493.88, 392.0, 329.63, 293.66, 329.63, 392.0, 493.88, 523.25, 587.33, 659.25, 783.99, 880.0],
 ];
 
-const OCARINA_CHORDS = [
-  [130.81, 196.00, 246.94, 329.63], // Cmaj7 (cálido y luminoso)
-  [174.61, 220.00, 261.63, 329.63], // Fmaj7 (esperanzador)
-  [196.00, 246.94, 293.66, 329.63], // G6 (sereno)
-  [130.81, 196.00, 261.63, 329.63], // Cmaj (reposo cálido)
+const FAIRY_PADS = [
+  [174.61, 220.0, 261.63, 329.63], // Fmaj7
+  [164.81, 196.0, 246.94, 293.66], // Em7
+  [146.83, 174.61, 220.0, 261.63], // Dm7
+  [130.81, 196.0, 246.94, 329.63], // Cmaj7
 ];
 
-function playLongPadTone(freq, duration, volume = 0.045, type = 'sine') {
+function playHarpPluck(freq, volume = 0.042) {
+  const ctx = ensureContext();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const harmonic = ctx.createOscillator();
+  const gain = ctx.createGain();
+  const hGain = ctx.createGain();
+
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(freq, now);
+  harmonic.type = 'sine';
+  harmonic.frequency.setValueAtTime(freq * 2, now);
+
+  gain.gain.setValueAtTime(0.0004, now);
+  gain.gain.linearRampToValueAtTime(volume, now + 0.015);
+  gain.gain.exponentialRampToValueAtTime(0.0004, now + 1.35);
+
+  hGain.gain.setValueAtTime(0.0003, now);
+  hGain.gain.linearRampToValueAtTime(volume * 0.32, now + 0.012);
+  hGain.gain.exponentialRampToValueAtTime(0.0003, now + 0.65);
+
+  osc.connect(gain);
+  harmonic.connect(hGain);
+  gain.connect(ctx.destination);
+  hGain.connect(ctx.destination);
+
+  osc.start(now);
+  harmonic.start(now);
+  osc.stop(now + 1.4);
+  harmonic.stop(now + 0.7);
+}
+
+function playLongPadTone(freq, duration, volume = 0.022, type = 'sine') {
   const ctx = ensureContext();
   if (!ctx) return;
   const now = ctx.currentTime;
@@ -63,9 +100,9 @@ function playLongPadTone(freq, duration, volume = 0.045, type = 'sine') {
   const gain = ctx.createGain();
   osc.type = type;
   osc.frequency.setValueAtTime(freq, now);
-  gain.gain.setValueAtTime(0.0005, now);
-  gain.gain.linearRampToValueAtTime(volume, now + 0.28);
-  gain.gain.exponentialRampToValueAtTime(0.0005, now + duration);
+  gain.gain.setValueAtTime(0.0004, now);
+  gain.gain.linearRampToValueAtTime(volume, now + 0.45);
+  gain.gain.exponentialRampToValueAtTime(0.0004, now + duration);
   osc.connect(gain);
   gain.connect(ctx.destination);
   osc.start(now);
@@ -83,25 +120,27 @@ export function startMenuMusic() {
       bgmPlaying = false;
       return;
     }
-    const note = OCARINA_MELODY[bgmStep % OCARINA_MELODY.length];
-    // Voz de ocarina pura y cálida (senoidal con armónico suave)
-    playLongPadTone(note, 2.5, 0.048, 'sine');
-    playLongPadTone(note / 2, 2.2, 0.015, 'triangle');
+    const barIdx = Math.floor(bgmStep / 16) % FAIRY_ARPEGGIOS.length;
+    const noteIdx = bgmStep % 16;
+    const note = FAIRY_ARPEGGIOS[barIdx][noteIdx];
 
-    // Acompañamiento suave tipo piano/arpa cada 4 tiempos
-    if (bgmStep % 4 === 0) {
-      const chord = OCARINA_CHORDS[Math.floor((bgmStep % 16) / 4)];
+    // Arpa cristalina continua estilo File Select de Ocarina of Time
+    playHarpPluck(note, noteIdx % 4 === 0 ? 0.048 : 0.036);
+
+    // Colchón suave de cuerdas / ocarina al inicio de cada compás
+    if (noteIdx === 0) {
+      const chord = FAIRY_PADS[barIdx];
       chord.forEach((f, idx) => {
         setTimeout(() => {
           if (bgmPlaying && !musicMuted && !sfxMuted) {
-            playLongPadTone(f, 4.2, 0.024, 'sine');
+            playLongPadTone(f, 3.6, 0.018, 'sine');
           }
-        }, idx * 90);
+        }, idx * 70);
       });
     }
 
     bgmStep++;
-    bgmTimer = setTimeout(tick, 960);
+    bgmTimer = setTimeout(tick, 185);
   };
   tick();
 }
@@ -162,11 +201,19 @@ export function playSound(name) {
       );
       break;
 
+    case 'step':
+      // Toque corto de ficha saltando casilla por casilla
+      playTone(460, 0.045, 'sine', 0.09, 0, 540);
+      break;
+
     case 'portal':
-      // Teletransporte místico ascendente (estilo Zelda Warp)
-      [293.66, 369.99, 440, 587.33, 739.99, 880, 1174.66].forEach((f, i) =>
-        playTone(f, 0.28, 'sine', 0.16, i * 0.05)
-      );
+      // Resonancia misteriosa y dimensional (sub-bajo profundo + acorde menor 9 etéreo + eco envolvente)
+      playTone(110, 1.35, 'sine', 0.16, 0, 73.42);
+      playTone(111.4, 1.35, 'triangle', 0.08, 0.02, 74.1);
+      [220, 261.63, 329.63, 392.0, 493.88, 622.25, 493.88].forEach((f, i) => {
+        playTone(f, 0.72, 'sine', 0.095, i * 0.09, f * 0.985);
+        playTone(f * 1.006, 0.65, 'triangle', 0.045, i * 0.09 + 0.04);
+      });
       break;
 
     case 'capture':

@@ -1908,3 +1908,249 @@ Adaptado a CSS puro para Héroes del Portal
     backdrop-filter: none !important;
   }
 }
+
+
+/* --- BRILLO DEL TABLERO SEGÚN TURNO ACTUAL (2D) --- */
+.board-2d.has-turn-glow {
+  border: 3px solid var(--turn-light, var(--brand-gold));
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.08),
+    0 0 28px var(--turn-glow, rgba(241, 196, 15, 0.45)),
+    0 0 60px color-mix(in srgb, var(--turn-hex, #f1c40f) 38%, transparent);
+  transition: border-color 0.4s ease, box-shadow 0.45s ease;
+  animation: boardTurnPulse 2.6s ease-in-out infinite;
+}
+
+@keyframes boardTurnPulse {
+  0%, 100% {
+    box-shadow:
+      0 0 0 2px rgba(255, 255, 255, 0.08),
+      0 0 24px var(--turn-glow, rgba(241, 196, 15, 0.4)),
+      0 0 54px color-mix(in srgb, var(--turn-hex, #f1c40f) 32%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 0 0 3px rgba(255, 255, 255, 0.16),
+      0 0 40px var(--turn-light, #f7dc6f),
+      0 0 84px color-mix(in srgb, var(--turn-hex, #f1c40f) 52%, transparent);
+  }
+}
+
+/* --- SALTO CASILLA POR CASILLA (2D) --- */
+.b2d-pawn {
+  transition: left 0.13s cubic-bezier(0.25, 0.8, 0.35, 1), top 0.13s cubic-bezier(0.25, 0.8, 0.35, 1), transform 0.14s ease;
+}
+
+.b2d-pawn.is-hopping {
+  z-index: 45;
+  animation: pawnTileHop 0.135s ease-out;
+}
+
+@keyframes pawnTileHop {
+  0% { transform: translate(-50%, -50%) scale(1); }
+  50% { transform: translate(-50%, -68%) scale(1.22); }
+  100% { transform: translate(-50%, -50%) scale(1); }
+}
+
+/* --- STEPPER DE USOS DE HABILIDADES --- */
+.ability-uses-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.ability-uses-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--label-secondary);
+  margin-right: auto;
+}
+
+.ability-uses-val {
+  min-width: 26px;
+  text-align: center;
+  font-weight: 800;
+  font-size: 0.9rem;
+  color: var(--brand-gold-light);
+}
+
+.ab-use-btn {
+  min-width: 30px;
+  height: 28px;
+  padding: 0 8px !important;
+  font-size: 0.88rem !important;
+  font-weight: 800 !important;
+}
+
+/* --- PANTALLA DE VICTORIA ÉPICA PARA PRESUMIR --- */
+.victory-overlay {
+  background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--win-hex, #f1c40f) 28%, rgba(6, 7, 11, 0.94)) 0%, rgba(4, 5, 10, 0.96) 72%);
+}
+
+.victory-confetti-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.victory-card {
+  position: relative;
+  z-index: 2;
+  max-width: 560px !important;
+  width: min(94vw, 560px);
+  max-height: 90vh;
+  overflow-y: auto;
+  border: 2px solid var(--win-light, #f7dc6f) !important;
+  box-shadow:
+    0 24px 70px rgba(0, 0, 0, 0.82),
+    0 0 55px var(--win-glow, rgba(241, 196, 15, 0.45)) !important;
+  animation: victoryPopIn 0.55s cubic-bezier(0.2, 1.15, 0.3, 1);
+  gap: 10px;
+}
+
+@keyframes victoryPopIn {
+  0% { opacity: 0; transform: scale(0.78) translateY(26px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.victory-crown-burst {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  margin: 0 auto;
+  display: grid;
+  place-items: center;
+}
+
+.victory-halo {
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--win-light, #f7dc6f) 0%, transparent 70%);
+  opacity: 0.55;
+  animation: victoryHaloPulse 1.8s ease-in-out infinite;
+}
+
+@keyframes victoryHaloPulse {
+  0%, 100% { transform: scale(0.92); opacity: 0.45; }
+  50% { transform: scale(1.18); opacity: 0.82; }
+}
+
+.victory-crown-icon {
+  position: relative;
+  font-size: 3.4rem;
+  animation: crownFloat 2.2s ease-in-out infinite;
+  filter: drop-shadow(0 6px 16px rgba(241, 196, 15, 0.65));
+}
+
+@keyframes crownFloat {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-7px) rotate(3deg); }
+}
+
+.victory-kicker {
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  color: var(--brand-gold-light);
+  text-transform: uppercase;
+}
+
+.victory-title {
+  font-size: clamp(1.75rem, 5vw, 2.35rem);
+  line-height: 1.1;
+  text-shadow: 0 0 24px var(--win-glow, rgba(241, 196, 15, 0.55));
+}
+
+.victory-subtitle {
+  color: var(--label-secondary);
+  font-size: 0.9rem;
+  margin-bottom: 4px;
+}
+
+.victory-highlights {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  margin: 6px 0;
+}
+
+.victory-stat-pill {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  padding: 10px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.vsp-num {
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+
+.vsp-lbl {
+  font-size: 0.7rem;
+  color: var(--label-secondary);
+  white-space: nowrap;
+}
+
+.victory-table-wrap {
+  width: 100%;
+  background: rgba(8, 10, 18, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  padding: 10px 12px;
+  overflow-x: auto;
+}
+
+.victory-stats-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.victory-stats-table th {
+  color: var(--label-secondary);
+  font-weight: 600;
+  padding: 6px 6px 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  text-align: center;
+}
+
+.victory-stats-table td {
+  padding: 7px 6px;
+  text-align: center;
+  color: var(--label-primary);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.victory-row-winner td {
+  background: rgba(241, 196, 15, 0.08);
+  font-weight: 700;
+}
+
+.victory-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+  margin-top: 8px;
+  width: 100%;
+}
+
+@media (max-width: 520px) {
+  .victory-highlights {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

@@ -158,6 +158,10 @@ export class Board3DRenderer {
 
     this.raycaster = new THREE.Raycaster();
     this.pointer = new THREE.Vector2();
+    this.pendingPaths = new Map();
+    this.delayedMoves = new Map();
+    this.turnGlowMat = null;
+    this.turnRimLight = null;
 
     this.initScene();
     this.preloadPawnTextures();
@@ -242,9 +246,10 @@ export class Board3DRenderer {
     dirLight.shadow.camera.bottom = -d;
     this.scene.add(dirLight);
 
-    const rimLight = new THREE.DirectionalLight(0x9b59b6, 0.65);
+    const rimLight = new THREE.DirectionalLight(0x9b59b6, 0.85);
     rimLight.position.set(-12, 10, -10);
     this.scene.add(rimLight);
+    this.turnRimLight = rimLight;
 
     this.nexusLight = new THREE.PointLight(0x5dade2, 2.2, 10);
     this.nexusLight.position.set(0, 2.3, 0);
@@ -262,11 +267,19 @@ export class Board3DRenderer {
     baseMesh.receiveShadow = true;
     this.scene.add(baseMesh);
 
-    // Marco dorado estilo grimorio / Héroes del Portal
+    // Marco dorado estilo grimorio + brillo dinámico del color del turno actual
     const frameMat = new THREE.MeshStandardMaterial({
       color: 0xd4af37,
+      emissive: 0xf1c40f,
+      emissiveIntensity: 0.25,
       roughness: 0.24,
-      metalness: 0.88,
+      metalness: 0.85,
+    });
+    this.frameMat = frameMat;
+    this.turnGlowMat = new THREE.MeshBasicMaterial({
+      color: 0xf7dc6f,
+      transparent: true,
+      opacity: 0.82,
     });
     const half = (BOARD_SIZE + 1.2) / 2;
     const borders = [
@@ -279,6 +292,14 @@ export class Board3DRenderer {
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), frameMat);
       m.position.set(x, y, z);
       this.scene.add(m);
+
+      // Tira de luz neón superior que brilla del color del turno
+      const strip = new THREE.Mesh(
+        new THREE.BoxGeometry(w > d ? w : 0.08, 0.06, d > w ? d : 0.08),
+        this.turnGlowMat
+      );
+      strip.position.set(x, 0.19, z);
+      this.scene.add(strip);
     }
 
     // Superficie superior para proyectar el tablero original o personalizado
@@ -728,10 +749,33 @@ export class Board3DRenderer {
     return { group, topCapMat };
   }
 
+  queuePath(pawnId, color, steps) {
+    if (!pawnId || !Array.isArray(steps) || steps.length <= 1) return;
+    this.pendingPaths.set(pawnId, { color, steps: [...steps] });
+  }
+
+  delayPawnMove(pawnId, delaySec) {
+    if (!pawnId || !(delaySec > 0)) return;
+    this.delayedMoves.set(pawnId, delaySec);
+  }
+
   renderState(state, canInteract = true) {
     if (!state) return;
 
     this.movableIds = new Set(canInteract ? state.movablePawnIds || [] : []);
+
+    // Brillo del marco 3D del color del jugador en turno
+    const activeTurnColor = state.playerColors?.[state.currentPlayerIndex];
+    const activeTurnTheme = COLOR_THEMES[activeTurnColor] || COLOR_THEMES.amarillo;
+    if (this.frameMat) {
+      this.frameMat.emissive.setHex(activeTurnTheme.threeHex);
+    }
+    if (this.turnGlowMat) {
+      this.turnGlowMat.color.setHex(activeTurnTheme.threeLight);
+    }
+    if (this.turnRimLight) {
+      this.turnRimLight.color.setHex(activeTurnTheme.threeLight);
+    }
     const visiblePawns = state.pawns.filter((p) => !p.finished && p.state !== 'finished');
 
     const groups = new Map();
@@ -780,14 +824,43 @@ export class Board3DRenderer {
           color: pawn.color,
           fromPos: targetPos.clone(),
           targetPos: targetPos.clone(),
+          pathQueue: [],
+          moveDelay: 0,
           moveProgress: 1,
         };
         this.pawnMeshes.set(pawn.id, entry);
-      } else if (entry.targetPos.distanceTo(targetPos) > 0.05) {
-        entry.fromPos.copy(entry.mesh.position);
-        entry.fromPos.y = 0.05;
-        entry.targetPos.copy(targetPos);
-        entry.moveProgress = 0;
+      } else {
+        const queued = this.pendingPaths.get(pawn.id);
+        const delaySec = this.delayedMoves.get(pawn.id) || 0;
+        if (delaySec > 0) this.delayedMoves.delete(pawn.id);
+
+        if (queued && queued.steps.length > 1) {
+          this.pendingPaths.delete(pawn.id);
+          const waypoints = queued.steps.map((step, sIdx) => {
+            if (sIdx === queued.steps.length - 1) return targetPos.clone();
+            const sc = getPawnCoords({
+              color: pawn.color,
+              state: step.state,
+              pathIndex: step.pathIndex,
+              index: pawn.index,
+            });
+            const sw = percentToWorld(sc.x, sc.y);
+            return new THREE.Vector3(sw.x, 0.05, sw.z);
+          });
+          entry.fromPos.copy(entry.mesh.position);
+          entry.fromPos.y = 0.05;
+          entry.targetPos.copy(waypoints.shift());
+          entry.pathQueue = waypoints;
+          entry.moveDelay = 0;
+          entry.moveProgress = 0;
+        } else if (entry.targetPos.distanceTo(targetPos) > 0.05 && (!entry.pathQueue || entry.pathQueue.length === 0)) {
+          entry.fromPos.copy(entry.mesh.position);
+          entry.fromPos.y = 0.05;
+          entry.targetPos.copy(targetPos);
+          entry.pathQueue = [];
+          entry.moveDelay = delaySec;
+          entry.moveProgress = 0;
+        }
       }
 
       const halo = entry.mesh.getObjectByName('movableHalo');
@@ -965,7 +1038,15 @@ export class Board3DRenderer {
         b.beam.rotation.y = t * 1.6;
       });
 
-      // Animar fichas
+      // Pulso suave del marco del tablero del color del turno
+      if (this.turnGlowMat) {
+        this.turnGlowMat.opacity = 0.58 + Math.sin(t * 3.2) * 0.28;
+      }
+      if (this.frameMat) {
+        this.frameMat.emissiveIntensity = 0.22 + Math.sin(t * 3.2) * 0.14;
+      }
+
+      // Animar fichas (salto casilla por casilla si tiene pathQueue)
       for (const [id, entry] of this.pawnMeshes.entries()) {
         const isMovable = this.movableIds.has(id);
         const gyro = entry.mesh.getObjectByName('gyroRing');
@@ -973,11 +1054,20 @@ export class Board3DRenderer {
           gyro.rotation.z = t * (isMovable ? 4.2 : 1.4);
           gyro.rotation.y = t * (isMovable ? 2.5 : 0.7);
         }
-        if (entry.moveProgress < 1) {
-          entry.moveProgress = Math.min(1, entry.moveProgress + dt * 2.8);
+        if (entry.moveDelay > 0) {
+          entry.moveDelay = Math.max(0, entry.moveDelay - dt);
+        } else if (entry.moveProgress < 1) {
+          const isStepHop = entry.pathQueue && entry.pathQueue.length > 0;
+          const speed = isStepHop ? 6.4 : 4.2;
+          entry.moveProgress = Math.min(1, entry.moveProgress + dt * speed);
           const p = entry.moveProgress;
           entry.mesh.position.lerpVectors(entry.fromPos, entry.targetPos, p);
-          entry.mesh.position.y = 0.05 + Math.sin(p * Math.PI) * 0.95;
+          entry.mesh.position.y = 0.05 + Math.sin(p * Math.PI) * (isStepHop ? 0.58 : 0.85);
+          if (entry.moveProgress >= 1 && entry.pathQueue && entry.pathQueue.length > 0) {
+            entry.fromPos.copy(entry.targetPos);
+            entry.targetPos.copy(entry.pathQueue.shift());
+            entry.moveProgress = 0;
+          }
         } else if (isMovable) {
           entry.mesh.position.y = 0.14 + Math.abs(Math.sin(t * 4.5)) * 0.22;
         } else {

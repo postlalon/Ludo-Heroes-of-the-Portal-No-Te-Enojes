@@ -11,7 +11,20 @@ export class Board2DRenderer {
     this.pawnsLayer = null;
     this.progressLayer = null;
     this.pawnEls = new Map();
+    this.pendingPaths = new Map();
+    this.delayedMoves = new Map();
+    this.animTimers = new Map();
     this.buildBoard();
+  }
+
+  queuePath(pawnId, color, steps) {
+    if (!pawnId || !Array.isArray(steps) || steps.length <= 1) return;
+    this.pendingPaths.set(pawnId, { color, steps: [...steps] });
+  }
+
+  delayPawnMove(pawnId, delayMs) {
+    if (!pawnId || !(delayMs > 0)) return;
+    this.delayedMoves.set(pawnId, delayMs);
   }
 
   setBoardSkin(skin) {
@@ -136,6 +149,16 @@ export class Board2DRenderer {
   renderState(state, canInteract = true) {
     if (!state) return;
 
+    // Brillo del tablero del color del jugador en turno
+    const activeTurnColor = state.playerColors?.[state.currentPlayerIndex];
+    const activeTurnTheme = COLOR_THEMES[activeTurnColor] || COLOR_THEMES.amarillo;
+    if (this.root) {
+      this.root.style.setProperty('--turn-hex', activeTurnTheme.hex);
+      this.root.style.setProperty('--turn-light', activeTurnTheme.light);
+      this.root.style.setProperty('--turn-glow', activeTurnTheme.glow);
+      this.root.classList.add('has-turn-glow');
+    }
+
     this.progressLayer.innerHTML = '';
     if (state.modes?.progreso) {
       state.playerColors.forEach((color) => {
@@ -230,8 +253,62 @@ export class Board2DRenderer {
         offsetY = Math.sin(angle) * radius;
       }
 
-      el.style.left = `${coords.x + offsetX}%`;
-      el.style.top = `${coords.y + offsetY}%`;
+      const finalLeft = `${coords.x + offsetX}%`;
+      const finalTop = `${coords.y + offsetY}%`;
+      const queued = this.pendingPaths.get(pawn.id);
+
+      if (queued && queued.steps.length > 1) {
+        this.pendingPaths.delete(pawn.id);
+        const prevTimers = this.animTimers.get(pawn.id) || [];
+        prevTimers.forEach((t) => clearTimeout(t));
+        const timers = [];
+        const stepMs = 135;
+
+        queued.steps.forEach((step, sIdx) => {
+          const isLast = sIdx === queued.steps.length - 1;
+          const stepCoords = getPawnCoords({
+            color: pawn.color,
+            state: step.state,
+            pathIndex: step.pathIndex,
+            index: pawn.index,
+          });
+          const tId = setTimeout(() => {
+            el.classList.remove('is-hopping');
+            void el.offsetWidth;
+            el.classList.add('is-hopping');
+            el.style.left = isLast ? finalLeft : `${stepCoords.x}%`;
+            el.style.top = isLast ? finalTop : `${stepCoords.y}%`;
+            if (isLast) {
+              setTimeout(() => {
+                el.classList.remove('is-hopping');
+                this.animTimers.delete(pawn.id);
+              }, 140);
+            }
+          }, sIdx * stepMs);
+          timers.push(tId);
+        });
+        this.animTimers.set(pawn.id, timers);
+      } else {
+        const prevTimers = this.animTimers.get(pawn.id);
+        if (prevTimers) {
+          prevTimers.forEach((t) => clearTimeout(t));
+          this.animTimers.delete(pawn.id);
+        }
+        el.classList.remove('is-hopping');
+        const delayMs = this.delayedMoves.get(pawn.id) || 0;
+        if (delayMs > 0) {
+          this.delayedMoves.delete(pawn.id);
+          const tId = setTimeout(() => {
+            el.style.left = finalLeft;
+            el.style.top = finalTop;
+            this.animTimers.delete(pawn.id);
+          }, delayMs);
+          this.animTimers.set(pawn.id, [tId]);
+        } else {
+          el.style.left = finalLeft;
+          el.style.top = finalTop;
+        }
+      }
       el.classList.toggle('is-movable', movableSet.has(pawn.id));
       el.classList.toggle('is-shielded', state.shieldedPawnId === pawn.id);
       el.classList.toggle('is-stacked', group.length > 1);
@@ -248,6 +325,11 @@ export class Board2DRenderer {
   }
 
   destroy() {
+    for (const timers of this.animTimers.values()) {
+      timers.forEach((t) => clearTimeout(t));
+    }
+    this.animTimers.clear();
+    this.pendingPaths.clear();
     this.pawnEls.clear();
     this.container.innerHTML = '';
   }
