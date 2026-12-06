@@ -15,7 +15,7 @@ export const LANGUAGES = [
 
 const DICT = {
   es: {
-    appTitle: 'Héroes del Portal - No te enojes',
+    appTitle: 'Héroes del Portal - No Te Enojes',
     heroTitle: 'HÉROES DEL PORTAL',
     heroKicker: 'Una variación de',
     heroSubTag: 'No Te Enojes y Parchís',

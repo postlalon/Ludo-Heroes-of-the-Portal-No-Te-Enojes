@@ -1,8 +1,10 @@
 <div align="center">
 
-<img src="public/icon.svg" alt="Héroes del Portal Logo" width="128" height="128" />
+<img src="docs/screenshots/hero-banner.png" alt="Héroes del Portal - No Te Enojes" width="100%" />
 
-# ✦ Héroes del Portal - No te enojes ✦
+<br/>
+
+# ✦ Héroes del Portal - No Te Enojes ✦
 ### *Heroes of the Portal - Don't Get Mad*
 
 **El clásico No Te Enojes y Parchís reinventado para la era moderna: Tablero 2D ↔ 3D, Multijugador Online, Modo TV con Vara Mágica y Taller de Tableros Personalizados.**
@@ -18,17 +20,29 @@
   <img src="https://img.shields.io/badge/PWA-Installable-9B59B6?style=for-the-badge" alt="PWA" />
 </p>
 
-<br/>
-
-<img src="docs/screenshots/horizontal/01-inicio.png" alt="Héroes del Portal - Pantalla de Inicio" width="92%" />
-
 </div>
 
 ---
 
 ## 🔥 ¿Por qué jugar Héroes del Portal?
 
-Olvídate de los tableros aburridos y estáticos. **Héroes del Portal - No te enojes** transforma las noches de juegos con amigos en una experiencia inolvidable con estética **Dungeons & Dragons + Liquid Glass**, portales dimensionales, poderes arcanos, cambio instantáneo entre **2D y 3D real**, y la posibilidad de **jugar en tu TV usando tu celular como control mágico**.
+Olvídate de los tableros aburridos y estáticos. **Héroes del Portal - No Te Enojes** transforma las noches de juegos con amigos en una experiencia inolvidable con estética **Dungeons & Dragons + Liquid Glass**, portales dimensionales, poderes arcanos, cambio instantáneo entre **2D y 3D real**, y la posibilidad de **jugar en tu TV usando tu celular como control mágico**.
+
+---
+
+## 🎮 Modos de Juego Combinables
+
+Combina las modalidades como quieras antes de iniciar cada partida:
+
+1. **⚔️ Modo Épico:** cada jugador elige una de **6 habilidades únicas** con íconos D&D — *Velocidad +1*, *Escudo de Energía*, *El Loco de los Portales*, *Invocador Maestro*, *Lanzador de Ataques* y *Maestro Estratégico* (divide movimientos pares entre 2 fichas).
+2. **💰 Modo Codicia:** cada captura suma `+$valor` al atacante y resta `-$valor` a la víctima. Al ganar, el **Banquete del Ganador** captura automáticamente todas las fichas enemigas activas dentro del tablero (sin contar las de base).
+3. **🔥 Modo Dominación:** gana instantáneamente el primer jugador en alcanzar **11 capturas** — o la **meta personalizada** que elijan (`5`, `8`, `11`, `15` o cualquier número de `1` a `50`).
+4. **📈 Modo Progreso (Dinámico):** sube de nivel según tu ficha líder activa (**Nv.1 ≥ 25%**: sacar con 5 • **Nv.2 ≥ 50%**: Escudo Arcano • **Nv.3 ≥ 75%**: sin rebote en meta). Si te comen esa ficha o corona la meta, tu nivel se recalcula.
+
+<div align="center">
+  <img src="docs/screenshots/horizontal/02-modos.png" alt="Modos de Juego Combinables" width="84%" /><br/>
+  <sub><b>Configuración de Partida</b> — Modos combinables, meta de capturas configurable, habilidades D&D y Bots IA</sub>
+</div>
 
 ---
 
@@ -99,22 +113,6 @@ Convierte la sala de tu casa en una consola de mesa sin comprar controles extra.
       </td>
     </tr>
   </table>
-</div>
-
----
-
-## ⚔️ 4 Pactos Arcanos (Modos de Juego Combinables)
-
-Combina las reglas como quieras antes de iniciar cada partida:
-
-- **⚔️ Modo Épico:** cada jugador elige una de **6 habilidades únicas** con íconos D&D — *Velocidad +1*, *Escudo de Energía*, *El Loco de los Portales*, *Invocador Maestro*, *Lanzador de Ataques* y *Maestro Estratégico* (divide movimientos pares entre 2 fichas).
-- **💰 Modo Codicia:** cada captura suma `+$valor` al atacante y resta `-$valor` a la víctima. Al ganar, el **Banquete del Ganador** captura automáticamente todas las fichas enemigas activas dentro del tablero (sin contar las de base).
-- **🔥 Modo Dominación:** gana instantáneamente el primer jugador en alcanzar **11 capturas** — o la **meta personalizada** que elijan (`5`, `8`, `11`, `15` o cualquier número de `1` a `50`).
-- **📈 Modo Progreso (Dinámico):** sube de nivel según tu ficha líder activa (**Nv.1 ≥ 25%**: sacar con 5 • **Nv.2 ≥ 50%**: Escudo Arcano • **Nv.3 ≥ 75%**: sin rebote en meta). Si te comen esa ficha o corona la meta, tu nivel se recalcula.
-
-<div align="center">
-  <img src="docs/screenshots/horizontal/02-modos.png" alt="Pactos Arcanos y Modos de Juego" width="84%" /><br/>
-  <sub><b>Configuración de Partida</b> — Pactos Arcanos, meta de capturas configurable, habilidades D&D y Bots IA</sub>
 </div>
 
 ---
