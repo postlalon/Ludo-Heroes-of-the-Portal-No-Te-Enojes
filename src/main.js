@@ -39,6 +39,53 @@ const SERVER_URL = import.meta.env.VITE_SERVER_URL || '';
 // Ocultar pantalla de carga inicial en cuanto arranca la app
 document.getElementById('boot-loader')?.remove();
 
+// Registrar Service Worker para habilitar instalación PWA (Android, Windows, Mac)
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}
+
+let deferredInstallPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  if (app.screen === 'home') render();
+});
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+  if (app.screen === 'home') render();
+});
+
+function detectDeviceInfo() {
+  const ua = navigator.userAgent || '';
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  if (/iPhone|iPad|iPod/i.test(ua)) return { name: 'iPhone / iPad', kind: 'ios', isStandalone };
+  if (/Android/i.test(ua)) return { name: 'Android', kind: 'android', isStandalone };
+  if (/Windows/i.test(ua)) return { name: 'Windows', kind: 'windows', isStandalone };
+  if (/Macintosh|Mac OS/i.test(ua)) return { name: 'macOS', kind: 'mac', isStandalone };
+  return { name: 'Dispositivo Web', kind: 'other', isStandalone };
+}
+
+async function triggerInstallApp() {
+  const dev = detectDeviceInfo();
+  if (dev.isStandalone) {
+    alert('¡Ya tienes Héroes del Portal instalada como aplicación!');
+    return;
+  }
+  if (deferredInstallPrompt) {
+    deferredInstallPrompt.prompt();
+    const res = await deferredInstallPrompt.userChoice;
+    if (res?.outcome === 'accepted') deferredInstallPrompt = null;
+    return;
+  }
+  if (dev.kind === 'ios') {
+    alert('En iPhone/iPad (Safari): toca el botón Compartir (⬆️) abajo y luego elige "Agregar a pantalla de inicio".');
+  } else {
+    alert(`Para instalar en ${dev.name}: abre el menú de Chrome/Edge (⋮) y elige "Instalar aplicación" (requiere abrir la app desde tu enlace HTTPS o localhost).`);
+  }
+}
+
 const SAVED_BOARD_KEY = 'nte2_board_skin';
 const SAVED_VIEW_KEY = 'nte2_default_view';
 const SAVED_SHAKE_KEY = 'nte2_shake_enabled';
@@ -83,6 +130,10 @@ const ICONS = {
   bot: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="role-icon-svg"><polygon points="12 2 19 6 19 15 12 21 5 15 5 6 12 2"/><circle cx="12" cy="10.5" r="2.2" fill="currentColor"/><path d="M9 15.5h6M12 2v3"/></svg>`,
   // Estrella rúnica de victoria (reemplaza trofeos genéricos)
   goalStar: `<svg viewBox="0 0 24 24" fill="currentColor" class="goal-star-svg" aria-hidden="true"><path d="M12 1.8 14.9 9.1 22.2 12l-7.3 2.9L12 22.2l-2.9-7.3L1.8 12l7.3-2.9L12 1.8z"/></svg>`,
+  // Vara Mágica (giroscopio)
+  wand: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="role-icon-svg"><path d="M4 20 15 9"/><path d="M15 4v3M20 9h-3M18.5 5.5l-2 2M11.5 5.5l1.5 1.5"/><polygon points="15 7 17 9 15 11 13 9" fill="currentColor"/></svg>`,
+  // Cetro Táctil (deslizar en pantalla)
+  scepter: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="role-icon-svg"><circle cx="12" cy="6.5" r="3.5"/><circle cx="12" cy="6.5" r="1.2" fill="currentColor"/><path d="M12 10v11M9 13h6M10 21h4"/></svg>`,
 };
 
 // --- ESTADO GLOBAL ---
@@ -121,10 +172,14 @@ const app = {
   showSettingsModal: false,
   shakeEnabled: loadSavedShake(),
   lastShakeAt: 0,
-  wiiPointerOn: false,
+  pointerMode: 'off', // 'off' | 'wand' (Vara Mágica giroscopio) | 'scepter' (Cetro Táctil deslizar)
   wiiPos: { x: 50, y: 50 },
+  wiiPrevPos: { x: 50, y: 50, t: 0 },
   wiiCalib: null,
   lastPointerEmit: 0,
+  tvCursorTarget: { x: 50, y: 50, active: false },
+  tvCursorCurrent: { x: 50, y: 50 },
+  tvCursorRaf: null,
   localNpcTimer: null,
   board2d: null,
   board3d: null,
@@ -221,9 +276,29 @@ function ensureSocket() {
     }
   });
 
-  // Recepción del Puntero Wii Remote en la pantalla TV
+  // Recepción del Puntero Vara Mágica / Cetro en TV (suavizado GPU 60fps con translate3d)
+  const ensureTvCursorLoop = () => {
+    if (app.tvCursorRaf) return;
+    const step = () => {
+      const cursor = document.getElementById('wii-cursor');
+      if (!cursor || !app.tvCursorTarget.active) {
+        app.tvCursorRaf = null;
+        return;
+      }
+      // Interpolación rápida y fluida (sin lag de CSS transition)
+      app.tvCursorCurrent.x += (app.tvCursorTarget.x - app.tvCursorCurrent.x) * 0.42;
+      app.tvCursorCurrent.y += (app.tvCursorTarget.y - app.tvCursorCurrent.y) * 0.42;
+      const px = (app.tvCursorCurrent.x / 100) * window.innerWidth;
+      const py = (app.tvCursorCurrent.y / 100) * window.innerHeight;
+      cursor.style.transform = `translate3d(${px}px, ${py}px, 0)`;
+      app.tvCursorRaf = requestAnimationFrame(step);
+    };
+    app.tvCursorRaf = requestAnimationFrame(step);
+  };
+
   app.socket.on('tv:pointer', ({ x, y, active, color, name }) => {
     let cursor = document.getElementById('wii-cursor');
+    app.tvCursorTarget.active = Boolean(active);
     if (!active) {
       if (cursor) cursor.remove();
       return;
@@ -234,14 +309,17 @@ function ensureSocket() {
       cursor.className = 'wii-cursor';
       cursor.innerHTML = `<span class="wii-cursor-label" id="wii-cursor-label"></span>`;
       document.body.appendChild(cursor);
+      app.tvCursorCurrent.x = x;
+      app.tvCursorCurrent.y = y;
     }
     const theme = COLOR_THEMES[color] || COLOR_THEMES.amarillo;
     cursor.style.setProperty('--wii-color', theme.light);
     cursor.style.setProperty('--wii-glow', theme.glow);
-    cursor.style.left = `${x}%`;
-    cursor.style.top = `${y}%`;
+    app.tvCursorTarget.x = x;
+    app.tvCursorTarget.y = y;
     const lbl = document.getElementById('wii-cursor-label');
-    if (lbl) lbl.textContent = name || 'Remote';
+    if (lbl) lbl.textContent = name || 'Vara';
+    ensureTvCursorLoop();
   });
 
   app.socket.on('tv:pointerClick', ({ x, y }) => {
@@ -753,6 +831,7 @@ function renderHome() {
   let tabContent = '';
 
   if (app.homeTab === 'inicio') {
+    const dev = detectDeviceInfo();
     tabContent = `
       <section class="home-center-stage">
         <h1 class="home-title-hero">HÉROES DEL PORTAL</h1>
@@ -762,6 +841,14 @@ function renderHome() {
           <button class="neu-start-btn" id="btn-go-local">${t('startPlaying')}</button>
         </div>
         <p class="home-subtitle-hero">${t('subtitle')}</p>
+        ${
+          !dev.isStandalone
+            ? `<button class="btn btn-sm" id="btn-home-install" style="margin-top:4px;">
+                <img src="/icon.svg" alt="" style="width:18px;height:18px;border-radius:4px;" />
+                Instalar en ${dev.name}
+              </button>`
+            : ''
+        }
       </section>
     `;
   } else if (app.homeTab === 'online') {
@@ -845,8 +932,27 @@ function renderHome() {
     `;
   } else if (app.homeTab === 'ajustes') {
     const langMeta = getLangMeta();
+    const dev = detectDeviceInfo();
     tabContent = `
       <h2 class="font-display" style="font-size:1.85rem;color:var(--brand-gold-light);padding:0 6px;">${t('settingsTitle')}</h2>
+
+      <div class="ios-section-label">APLICACIÓN (${dev.name.toUpperCase()})</div>
+      <div class="ios-group">
+        <button class="ios-row" id="set-install-app">
+          <img src="/icon.svg" alt="Ícono Héroes del Portal" class="install-app-icon-preview" />
+          <div class="ios-row-body">
+            <div class="ios-row-title">${dev.isStandalone ? 'App Instalada ✓' : `Instalar App en ${dev.name}`}</div>
+            <div class="ios-row-sub">
+              ${
+                dev.isStandalone
+                  ? 'Se actualiza automáticamente desde GitHub / Netlify'
+                  : 'Crea el ícono en tu pantalla de inicio y úsala a pantalla completa'
+              }
+            </div>
+          </div>
+          <span class="ios-chevron">›</span>
+        </button>
+      </div>
 
       <div class="ios-section-label">${t('language').toUpperCase()}</div>
       <div class="ios-group">
@@ -996,6 +1102,10 @@ function renderHome() {
   };
 
   // Eventos pestaña Inicio
+  document.getElementById('btn-home-install')?.addEventListener('click', () => {
+    playSound('click');
+    triggerInstallApp();
+  });
   document.getElementById('btn-go-local')?.addEventListener('click', () => {
     playSound('click');
     app.transport = 'local';
@@ -1076,6 +1186,10 @@ function renderHome() {
   );
 
   // Eventos pestaña Ajustes
+  document.getElementById('set-install-app')?.addEventListener('click', () => {
+    playSound('click');
+    triggerInstallApp();
+  });
   document.getElementById('set-language')?.addEventListener('click', () => {
     playSound('click');
     renderLanguageModal(document.getElementById('home-modal-root'));
@@ -2000,67 +2114,54 @@ function renderController() {
     <div class="controller-screen" style="--ctrl-glow:${activeTheme.glow}">
       <div class="controller-header">
         <span class="tag-badge">${t('room')} ${room.code}</span>
-        <div style="display:flex;gap:6px;">
-          <button class="btn btn-sm ${app.wiiPointerOn ? 'btn-primary' : ''}" id="btn-wii-toggle">
-            ${t('wiiPointer')}
-          </button>
-          <button class="btn btn-sm" id="btn-shake-toggle">
-            ${app.shakeEnabled ? '📳 ON' : '📳 OFF'}
-          </button>
-        </div>
+        <button class="btn btn-sm" id="btn-shake-toggle">
+          ${app.shakeEnabled ? '📳 Agitar: ON' : '📳 Agitar: OFF'}
+        </button>
       </div>
 
-      ${
-        app.wiiPointerOn
-          ? `<div class="wii-pad-box">
-              <div style="display:flex;gap:8px;justify-content:space-between;">
-                <button class="neu-btn neu-sm" style="flex:1" id="btn-wii-click">${t('wiiClick')}</button>
-                <button class="btn btn-sm" id="btn-wii-recenter">${t('wiiRecenter')}</button>
-              </div>
-              <div class="wii-trackpad" id="wii-trackpad">
-                Apunta el teléfono (giroscopio) o desliza el dedo aquí para mover el puntero en la TV
-              </div>
-            </div>`
-          : ''
-      }
-
       <div class="controller-main">
+        <!-- ARRIBA: Indicador de turno + Dado + Botón de Tirar compacto -->
         <div class="turn-card" style="width:100%;--turn-color:${activeTheme.hex}">
           <div style="font-size:0.75rem;color:var(--label-secondary);text-transform:uppercase;letter-spacing:0.08em;">
             ${isShared ? 'Pasa el teléfono a:' : isMyTurn ? '¡Es tu turno!' : 'Turno actual en TV'}
           </div>
-          <div class="font-display" style="font-size:1.45rem;color:${activeTheme.light};margin-top:6px;display:flex;align-items:center;justify-content:center;gap:10px;">
+          <div class="font-display" style="font-size:1.38rem;color:${activeTheme.light};margin-top:4px;display:flex;align-items:center;justify-content:center;gap:10px;">
             ${crestBadgeHTML(activeColor)} ${st.playerNames[activeColor]}
           </div>
-          <div style="font-size:0.8rem;color:var(--label-tertiary);margin-top:2px;">${activeTheme.title}</div>
         </div>
 
         <div class="ctrl-stats-strip">
           <span class="ctrl-stat-chip">${ICONS.goalStar} Metas: <strong>${finishedCount}/${st.numPawnsPerPlayer}</strong></span>
           ${st.modes.epic && ability ? `<span class="ctrl-stat-chip">${ability.icon} ${ability.name} (${ability.uses === -1 ? '∞' : ability.uses})</span>` : ''}
-          ${st.modes.codicia ? `<span class="ctrl-stat-chip">💰 $${st.earnings[focusColor] || 0}</span>` : ''}
+          ${st.modes.codicia ? `<span class="ctrl-stat-chip">💰 ${formatCodicia(st.earnings[focusColor] || 0)}</span>` : ''}
           ${st.modes.dominacion ? `<span class="ctrl-stat-chip">⚔️ ${st.scores.dominacion[focusColor] || 0}/11</span>` : ''}
           ${st.modes.progreso ? `<span class="ctrl-stat-chip">📈 Nv.${st.playerLevels[focusColor] || 0}</span>` : ''}
         </div>
 
-        <div class="dice-stage">
-          ${renderSpinningDiceHTML('ctrl-dice3d', activeColor, st.originalRoll || 1)}
+        <div style="display:flex;align-items:center;justify-content:center;gap:22px;width:100%;">
+          <div class="dice-stage">
+            ${renderSpinningDiceHTML('ctrl-dice3d', activeColor, st.originalRoll || 1)}
+          </div>
+          ${
+            !st.winner && isMyTurn && st.phase === 'waiting_roll'
+              ? `<button class="big-roll-btn" id="btn-ctrl-roll"><span>TIRAR</span></button>`
+              : ''
+          }
         </div>
 
         ${
           st.winner
             ? `<div class="surface-card" style="width:100%;text-align:center;">
-                <div style="font-size:2.8rem;">👑</div>
+                <div style="font-size:2.4rem;">${ICONS.goalStar}</div>
                 <h2 class="font-display">¡${st.playerNames[st.winner]} Ganó!</h2>
-                <button class="btn btn-primary" style="width:100%;margin-top:14px;" id="btn-ctrl-again">Jugar de Nuevo</button>
+                <button class="neu-btn" style="width:100%;margin-top:14px;" id="btn-ctrl-again">${t('playAgain')}</button>
               </div>`
             : !isMyTurn
-              ? `<div style="text-align:center;color:var(--label-secondary);padding:16px 0;">
+              ? `<div style="text-align:center;color:var(--label-secondary);padding:6px 0;font-size:0.9rem;">
                   Esperando a ${st.playerNames[activeColor]}...
                 </div>`
               : st.phase === 'waiting_roll'
-                ? `<button class="big-roll-btn" id="btn-ctrl-roll"><span>TIRAR</span></button>
-                   <p style="font-size:0.84rem;color:var(--label-secondary);">Presiona ${app.shakeEnabled ? 'o agita el teléfono' : 'para lanzar el dado'}</p>`
+                ? `<p style="font-size:0.8rem;color:var(--label-secondary);">Toca TIRAR ${app.shakeEnabled ? 'o agita el teléfono' : ''}</p>`
                 : st.phase === 'selecting_pawn'
                   ? `<div style="width:100%">
                       <div class="section-title" style="justify-content:center;">
@@ -2114,23 +2215,51 @@ function renderController() {
                   : st.phase === 'decision_strategic' && st.pendingDecision
                     ? `<div class="pawn-picker-list">
                         <div class="section-title" style="justify-content:center;">Maestro Estratégico</div>
-                        <button class="btn btn-primary" id="c-dec-normal">Mover ${st.pendingDecision.normalMove} casillas</button>
+                        <button class="neu-btn" id="c-dec-normal">Mover ${st.pendingDecision.normalMove} casillas</button>
                         <button class="btn" id="c-dec-split">Dividir (${st.pendingDecision.split1} y ${st.pendingDecision.split2})</button>
                       </div>`
                     : st.phase === 'decision_portal' && st.pendingDecision
                       ? `<div class="pawn-picker-list">
                           <div class="section-title" style="justify-content:center;">Portal Arcano</div>
-                          <button class="btn btn-primary" id="c-portal-yes">🌀 Entrar al Portal</button>
+                          <button class="neu-btn" id="c-portal-yes">🌀 Entrar al Portal</button>
                           <button class="btn" id="c-portal-no">➡️ Mover Normal</button>
                         </div>`
                       : st.phase === 'decision_entry' && st.pendingDecision
                         ? `<div class="pawn-picker-list">
                             <div class="section-title" style="justify-content:center;">Entrada a la Meta</div>
-                            <button class="btn btn-primary" id="c-entry-yes">👑 Entrar (${st.pendingDecision.remainingSteps} pasos)</button>
+                            <button class="neu-btn" id="c-entry-yes">Entrar (${st.pendingDecision.remainingSteps} pasos)</button>
                             <button class="btn" id="c-entry-no">Seguir por el tablero</button>
                           </div>`
                         : ''
         }
+
+        <!-- ABAJO: Vara Mágica (Giroscopio) o Cetro Táctil (Deslizar) — alternables -->
+        <div class="wii-pad-box" style="margin-top:8px;">
+          <div class="pill-row" style="justify-content:center;width:100%;">
+            <button class="pill-toggle ${app.pointerMode === 'wand' ? 'active' : ''}" id="btn-mode-wand">
+              ${ICONS.wand} Vara Mágica
+            </button>
+            <button class="pill-toggle ${app.pointerMode === 'scepter' ? 'active' : ''}" id="btn-mode-scepter">
+              ${ICONS.scepter} Cetro Táctil
+            </button>
+          </div>
+
+          ${
+            app.pointerMode !== 'off'
+              ? `<button class="neu-btn wii-click-big" id="btn-wii-click">Click</button>`
+              : `<p style="font-size:0.78rem;color:var(--label-tertiary);text-align:center;">Activa la Vara Mágica (giroscopio) o el Cetro Táctil (deslizar) para apuntar a la TV.</p>`
+          }
+
+          ${
+            app.pointerMode === 'wand'
+              ? `<button class="btn btn-sm" id="btn-wii-recenter">${ICONS.wand} Centrar Vara</button>`
+              : app.pointerMode === 'scepter'
+                ? `<div class="wii-trackpad" id="wii-trackpad">
+                    ${ICONS.scepter} Desliza el dedo aquí para mover el Cetro en la TV
+                  </div>`
+                : ''
+          }
+        </div>
       </div>
     </div>
   `;
@@ -2171,23 +2300,27 @@ function renderController() {
     render();
   });
 
-  // Controles del Puntero Wii Remote (giroscopio + trackpad táctil)
-  document.getElementById('btn-wii-toggle')?.addEventListener('click', async () => {
-    if (!app.wiiPointerOn && typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+  // Alternar entre Vara Mágica (Giroscopio) y Cetro Táctil (Deslizar en pantalla)
+  const setPointerMode = async (mode) => {
+    const next = app.pointerMode === mode ? 'off' : mode;
+    if (next === 'wand' && typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
       try { await DeviceOrientationEvent.requestPermission(); } catch {}
     }
-    app.wiiPointerOn = !app.wiiPointerOn;
+    app.pointerMode = next;
     app.wiiCalib = null;
     app.wiiPos = { x: 50, y: 50 };
     app.socket?.emit('remote:pointer', {
       x: 50,
       y: 50,
-      active: app.wiiPointerOn,
+      active: next !== 'off',
       color: activeColor,
       name: st.playerNames[focusColor] || app.playerName,
     });
     render();
-  });
+  };
+
+  document.getElementById('btn-mode-wand')?.addEventListener('click', () => setPointerMode('wand'));
+  document.getElementById('btn-mode-scepter')?.addEventListener('click', () => setPointerMode('scepter'));
 
   document.getElementById('btn-wii-recenter')?.addEventListener('click', () => {
     app.wiiCalib = null;
@@ -2214,13 +2347,13 @@ function renderController() {
       pad.setPointerCapture(e.pointerId);
     });
     pad.addEventListener('pointermove', (e) => {
-      if (!lastTouch || !app.wiiPointerOn) return;
-      const dx = (e.clientX - lastTouch.x) * 0.45;
-      const dy = (e.clientY - lastTouch.y) * 0.45;
+      if (!lastTouch || app.pointerMode !== 'scepter') return;
+      const dx = (e.clientX - lastTouch.x) * 0.55;
+      const dy = (e.clientY - lastTouch.y) * 0.55;
       lastTouch = { x: e.clientX, y: e.clientY };
       app.wiiPos.x = Math.max(0, Math.min(100, app.wiiPos.x + dx));
       app.wiiPos.y = Math.max(0, Math.min(100, app.wiiPos.y + dy));
-      emitWiiPointerThrottled(activeColor, st.playerNames[focusColor] || app.playerName);
+      emitWiiPointerThrottled(activeColor, st.playerNames[focusColor] || app.playerName, app.wiiPos.x, app.wiiPos.y);
     });
     pad.addEventListener('pointerup', () => {
       lastTouch = null;
@@ -2228,22 +2361,22 @@ function renderController() {
   }
 }
 
-function emitWiiPointerThrottled(color, name) {
+function emitWiiPointerThrottled(color, name, x, y) {
   const now = performance.now();
-  if (now - app.lastPointerEmit < 32) return;
+  if (now - app.lastPointerEmit < 16) return; // ~60 Hz baja latencia
   app.lastPointerEmit = now;
   app.socket?.emit('remote:pointer', {
-    x: app.wiiPos.x,
-    y: app.wiiPos.y,
+    x: Math.max(0, Math.min(100, x)),
+    y: Math.max(0, Math.min(100, y)),
     active: true,
     color,
     name,
   });
 }
 
-// Giroscopio estilo Wii Remote (DeviceOrientation)
+// Vara Mágica (Giroscopio con predicción de velocidad para eliminar el desfase)
 window.addEventListener('deviceorientation', (e) => {
-  if (!app.wiiPointerOn || app.screen !== 'controller') return;
+  if (app.pointerMode !== 'wand' || app.screen !== 'controller') return;
   if (e.alpha == null || e.beta == null) return;
   if (!app.wiiCalib) {
     app.wiiCalib = { alpha: e.alpha, beta: e.beta };
@@ -2253,13 +2386,24 @@ window.addEventListener('deviceorientation', (e) => {
   if (dAlpha < -180) dAlpha += 360;
   const dBeta = e.beta - app.wiiCalib.beta;
 
-  // Rango cómodo de muñeca: ±30° horizontal y ±25° vertical cubren el 100% de la TV
-  app.wiiPos.x = Math.max(0, Math.min(100, 50 - (dAlpha / 30) * 50));
-  app.wiiPos.y = Math.max(0, Math.min(100, 50 - (dBeta / 25) * 50));
+  const rawX = Math.max(0, Math.min(100, 50 - (dAlpha / 28) * 50));
+  const rawY = Math.max(0, Math.min(100, 50 - (dBeta / 24) * 50));
+
+  // Predicción de movimiento (lead ~55ms) para compensar latencia de red Wi-Fi / Render
+  const now = performance.now();
+  const dt = Math.max(8, now - (app.wiiPrevPos.t || now));
+  const vx = (rawX - app.wiiPrevPos.x) / dt;
+  const vy = (rawY - app.wiiPrevPos.y) / dt;
+  const leadMs = 55;
+  const predX = Math.max(0, Math.min(100, rawX + vx * leadMs));
+  const predY = Math.max(0, Math.min(100, rawY + vy * leadMs));
+
+  app.wiiPrevPos = { x: rawX, y: rawY, t: now };
+  app.wiiPos = { x: rawX, y: rawY };
 
   const st = app.gameState;
   const activeColor = st ? getCurrentPlayerColor(st) : 'amarillo';
-  emitWiiPointerThrottled(activeColor, app.playerName);
+  emitWiiPointerThrottled(activeColor, app.playerName, predX, predY);
 });
 
 window.addEventListener('devicemotion', (e) => {

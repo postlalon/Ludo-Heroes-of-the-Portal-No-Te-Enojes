@@ -1,7 +1,7 @@
 {
   "name": "Héroes del Portal — No Te Enojes",
   "short_name": "Héroes Portal",
-  "description": "Una variación de No Te Enojes y Parchís con modo 2D/3D, multijugador online, Modo TV y Varita Mágica.",
+  "description": "Una variación de No Te Enojes y Parchís con modo 2D/3D, multijugador online, Modo TV y Vara Mágica.",
   "start_url": "/",
   "display": "standalone",
   "orientation": "any",
@@ -9,10 +9,21 @@
   "theme_color": "#06070b",
   "icons": [
     {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
       "src": "/icon.svg",
       "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "type": "image/svg+xml"
     }
   ]
 }

@@ -226,31 +226,34 @@ h3,
   font-size: 0.84rem;
 }
 
-/* --- PUNTERO WII REMOTE EN TV --- */
+/* --- PUNTERO VARA MÁGICA / CETRO EN TV (GPU translate3d sin lag) --- */
 .wii-cursor {
   position: fixed;
-  width: 34px;
-  height: 34px;
-  transform: translate(-50%, -50%);
+  top: 0;
+  left: 0;
+  width: 36px;
+  height: 36px;
+  margin-left: -18px;
+  margin-top: -18px;
   border-radius: 50%;
   border: 3px solid var(--wii-color, #f1c40f);
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.9) 0%, var(--wii-glow, rgba(241, 196, 15, 0.45)) 55%, transparent 78%);
-  box-shadow: 0 0 20px var(--wii-color, #f1c40f);
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.92) 0%, var(--wii-glow, rgba(241, 196, 15, 0.45)) 55%, transparent 78%);
+  box-shadow: 0 0 22px var(--wii-color, #f1c40f);
   pointer-events: none;
   z-index: 9999;
-  transition: left 0.045s linear, top 0.045s linear, transform 0.12s ease;
+  will-change: transform;
 }
 
 .wii-cursor.clicking {
-  transform: translate(-50%, -50%) scale(0.75);
+  box-shadow: 0 0 34px #ffffff, 0 0 26px var(--wii-color, #f1c40f);
 }
 
 .wii-cursor-label {
   position: absolute;
-  top: 34px;
+  top: 36px;
   left: 50%;
   transform: translateX(-50%);
-  background: rgba(6, 7, 11, 0.88);
+  background: rgba(6, 7, 11, 0.9);
   border: 1px solid var(--wii-color, #f1c40f);
   color: #fff;
   font-size: 0.7rem;
@@ -264,26 +267,47 @@ h3,
   width: 100%;
   background: var(--surface-grouped);
   border: 1px solid var(--hairline-gold);
-  border-radius: 18px;
-  padding: 12px;
+  border-radius: 20px;
+  padding: 14px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  align-items: center;
+  gap: 12px;
+}
+
+.wii-click-big {
+  width: 100%;
+  max-width: 280px;
+  min-height: 60px;
+  font-size: 1.18rem;
+  letter-spacing: 0.06em;
+  margin: 0 auto;
 }
 
 .wii-trackpad {
   width: 100%;
-  height: 110px;
-  border-radius: 12px;
-  background: radial-gradient(circle at center, rgba(241, 196, 15, 0.12), rgba(6, 7, 11, 0.9));
-  border: 1px dashed var(--hairline-gold);
+  height: 132px;
+  border-radius: 14px;
+  background: radial-gradient(circle at center, rgba(155, 89, 182, 0.16), rgba(6, 7, 11, 0.92));
+  border: 1.5px dashed var(--hairline-gold);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.8rem;
+  text-align: center;
+  padding: 12px;
+  font-size: 0.84rem;
   color: var(--label-secondary);
   touch-action: none;
   user-select: none;
+}
+
+.install-app-icon-preview {
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+  border: 1px solid var(--hairline-gold);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  flex-shrink: 0;
 }
 
 .lang-grid {
@@ -1709,23 +1733,23 @@ Adaptado a la paleta dorada de Héroes del Portal
 }
 
 .big-roll-btn {
-  width: 210px;
-  height: 210px;
+  width: 132px;
+  height: 132px;
   border-radius: 50%;
-  border: 3px solid var(--brand-gold-light);
-  background: radial-gradient(circle at 30% 25%, #f7dc6f 0%, #f1c40f 65%, #b7950b 100%);
-  color: var(--brand-gold-ink);
+  border: 2px solid #f7dc6f;
+  background: linear-gradient(145deg, #f1c40f, #c9970c);
+  color: #141002;
   font-family: 'Cinzel', serif;
-  font-size: 1.35rem;
+  font-size: 1.08rem;
   font-weight: 800;
-  box-shadow: 0 14px 40px rgba(241, 196, 15, 0.35);
+  box-shadow: inset 4px 4px 10px #8f6804, inset -4px -4px 10px #ffec99, 0 10px 28px rgba(241, 196, 15, 0.32);
   cursor: pointer;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  transition: transform 0.14s ease;
+  gap: 6px;
+  transition: transform 0.14s ease, box-shadow 0.2s ease;
 }
 
 .big-roll-btn:active:not(:disabled) { transform: scale(0.94); }
