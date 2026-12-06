@@ -3,22 +3,63 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-    <title>Héroes del Portal - No Te Enojes | Ludo - Heroes of the Portal</title>
-    <meta name="description" content="Una variación épica de No Te Enojes y Parchís con 35+ personajes 3D personalizables, modos inspirados en D&D, tablero 2D/3D, multijugador online, tableros personalizables y Modo TV con Vara Mágica." />
+    <title>Héroes del Portal - No Te Enojes 3D Online | Ludo & Parchís Multijugador</title>
+    <meta name="description" content="Juega gratis a Héroes del Portal (No Te Enojes / Parchís / Ludo 2D y 3D online). 35+ personajes 3D por ficha, modos D&D, multijugador en tiempo real, tableros personalizables y Modo TV con control por celular." />
+    <meta name="keywords" content="no te enojes online, parchis 3d, ludo 3d multiplayer, heroes del portal, juegos de mesa online con amigos, ludo d&d, parchis con poderes, modo tv celular, threejs ludo, juego de mesa gratis" />
+    <meta name="author" content="Eduardo Herrero (@postlalon)" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <link rel="canonical" href="https://heroesdelportal.netlify.app/" />
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Héroes del Portal" />
+    <meta property="og:site_name" content="Héroes del Portal - No Te Enojes" />
+    <meta property="og:locale" content="es_MX" />
+    <meta property="og:locale:alternate" content="en_US" />
     <meta property="og:url" content="https://heroesdelportal.netlify.app/" />
-    <meta property="og:title" content="Héroes del Portal - No Te Enojes • 2D & 3D" />
-    <meta property="og:description" content="35+ personajes 3D por ficha, modos D&D, multijugador online, tableros personalizables y Modo TV con Vara Mágica." />
+    <meta property="og:title" content="Héroes del Portal - No Te Enojes 3D Online • Ludo & Parchís" />
+    <meta property="og:description" content="Juega gratis con amigos: 35+ personajes 3D por ficha, modos D&D, tablero 2D/3D, tableros personalizables y Modo TV con Vara Mágica." />
     <meta property="og:image" content="https://heroesdelportal.netlify.app/og-banner.jpg" />
     <meta property="og:image:secure_url" content="https://heroesdelportal.netlify.app/og-banner.jpg" />
     <meta property="og:image:type" content="image/jpeg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Héroes del Portal - No Te Enojes 2D y 3D con miniaturas y Modo TV" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Héroes del Portal - No Te Enojes • 2D & 3D" />
-    <meta name="twitter:description" content="35+ personajes 3D por ficha, modos D&D, multijugador online, tableros personalizables y Modo TV con Vara Mágica." />
+    <meta name="twitter:title" content="Héroes del Portal - No Te Enojes 3D Online • Ludo & Parchís" />
+    <meta name="twitter:description" content="Juega gratis con amigos: 35+ personajes 3D por ficha, modos D&D, multijugador online, tableros personalizables y Modo TV." />
     <meta name="twitter:image" content="https://heroesdelportal.netlify.app/og-banner.jpg" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "VideoGame",
+        "name": "Héroes del Portal - No Te Enojes",
+        "alternateName": ["Ludo - Heroes of the Portal", "No Te Enojes 3D Online", "Parchís 3D"],
+        "url": "https://heroesdelportal.netlify.app/",
+        "image": "https://heroesdelportal.netlify.app/og-banner.jpg",
+        "description": "Juego de mesa multijugador online gratuito inspirado en No Te Enojes, Parchís y Ludo con 35+ miniaturas 3D personalizables por ficha, modos D&D combinables, cambio instantáneo 2D/3D con Three.js, taller de tableros y Modo TV con control por celular.",
+        "genre": ["Board Game", "Strategy", "Tabletop RPG", "Party Game"],
+        "gamePlatform": ["Web Browser", "Android PWA", "iOS PWA", "Smart TV"],
+        "applicationCategory": "Game",
+        "operatingSystem": "Any",
+        "inLanguage": ["es", "en", "ja", "de", "fr", "pt", "ru", "zh", "it", "ko"],
+        "playMode": ["SinglePlayer", "MultiPlayer", "CoOp"],
+        "numberOfPlayers": {
+          "@type": "QuantitativeValue",
+          "minValue": 2,
+          "maxValue": 4
+        },
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD",
+          "availability": "https://schema.org/InStock"
+        },
+        "author": {
+          "@type": "Person",
+          "name": "Eduardo Herrero",
+          "url": "https://eduardoherrero2026resumen.netlify.app"
+        },
+        "codeRepository": "https://github.com/postlalon/Ludo-Heroes-of-the-Portal-No-Te-Enojes"
+      }
+    </script>
     <link rel="manifest" href="/manifest.json" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
@@ -68,6 +109,12 @@
       <div style="font-family:system-ui,sans-serif;font-size:0.82rem;color:#94a3b8;">Cargando Héroes del Portal</div>
     </div>
     <div id="app"></div>
+    <noscript>
+      <main style="max-width:720px;margin:40px auto;padding:20px;color:#f8fafc;font-family:system-ui,sans-serif;">
+        <h1>Héroes del Portal - No Te Enojes (Ludo &amp; Parchís 2D/3D Online)</h1>
+        <p>Juega gratis online o local a No Te Enojes y Parchís en 2D y 3D con Three.js, más de 35 personajes 3D personalizables por ficha, modos combinables inspirados en D&amp;D (Épico, Codicia, Dominación y Progreso), taller de tableros personalizados y Modo TV con control por celular. Activa JavaScript para iniciar el juego.</p>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

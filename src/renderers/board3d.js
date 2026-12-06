@@ -341,23 +341,30 @@ export class Board3DRenderer {
     this.boardTopPlane.receiveShadow = true;
     this.scene.add(this.boardTopPlane);
 
-    // Grupo vectorial con casillas CIRCULARES elegantes (como en 2D)
+    // Grupo vectorial con casillas CIRCULARES iluminadas y borde dorado (visibles sobre obsidiana)
     this.vectorGroup = new THREE.Group();
     const circleTileGeo = new THREE.CylinderGeometry(0.41, 0.44, 0.08, 28);
+    const tileRimGeo = new THREE.RingGeometry(0.35, 0.41, 28);
+    const normalRimMat = new THREE.MeshBasicMaterial({
+      color: 0xe2d09a,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.78,
+    });
     BOARD_MAP.generalPath.forEach((sq) => {
       if (sq.isPortal) return; // Los portales tienen su propio sello circular wireframe
       const pos = percentToWorld(sq.x, sq.y);
-      let color = 0x1e2436;
-      let emissive = 0x000000;
-      let emissiveInt = 0;
+      let color = 0x3b4970;
+      let emissive = 0x263966;
+      let emissiveInt = 0.62;
       if (sq.isStart) {
         color = COLOR_THEMES[sq.isStart].three;
         emissive = color;
-        emissiveInt = 0.55;
+        emissiveInt = 0.72;
       } else if (sq.isEntry) {
         color = COLOR_THEMES[sq.isEntry].threeLight;
         emissive = COLOR_THEMES[sq.isEntry].three;
-        emissiveInt = 0.4;
+        emissiveInt = 0.58;
       }
       const tile = new THREE.Mesh(
         circleTileGeo,
@@ -365,13 +372,38 @@ export class Board3DRenderer {
           color,
           emissive,
           emissiveIntensity: emissiveInt,
-          roughness: 0.35,
-          metalness: 0.35,
+          roughness: 0.28,
+          metalness: 0.3,
         })
       );
       tile.position.set(pos.x, 0.04, pos.z);
       tile.receiveShadow = true;
       this.vectorGroup.add(tile);
+
+      if (!sq.isStart && !sq.isEntry) {
+        const rim = new THREE.Mesh(tileRimGeo, normalRimMat);
+        rim.rotation.x = -Math.PI / 2;
+        rim.position.set(pos.x, 0.083, pos.z);
+        this.vectorGroup.add(rim);
+      }
+    });
+    // Bases de los 4 colores con aro luminoso sutil en modo vectorial 3D
+    const baseRingGeo = new THREE.RingGeometry(0.36, 0.44, 28);
+    Object.entries(BOARD_MAP.bases).forEach(([color, spots]) => {
+      const theme = COLOR_THEMES[color];
+      const baseRimMat = new THREE.MeshBasicMaterial({
+        color: theme.threeLight,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.65,
+      });
+      spots.forEach((sq) => {
+        const pos = percentToWorld(sq.x, sq.y);
+        const br = new THREE.Mesh(baseRingGeo, baseRimMat);
+        br.rotation.x = -Math.PI / 2;
+        br.position.set(pos.x, 0.045, pos.z);
+        this.vectorGroup.add(br);
+      });
     });
     Object.entries(BOARD_MAP.finalPaths).forEach(([color, squares]) => {
       const theme = COLOR_THEMES[color];

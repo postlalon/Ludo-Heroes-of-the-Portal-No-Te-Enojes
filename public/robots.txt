@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://heroesdelportal.netlify.app/sitemap.xml

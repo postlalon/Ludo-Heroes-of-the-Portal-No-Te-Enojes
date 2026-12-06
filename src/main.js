@@ -6,6 +6,7 @@ import {
   EPIC_ABILITIES,
   ORIGINAL_ASSETS,
 } from '../shared/boardData.js';
+import { version as APP_VERSION } from '../package.json';
 import { MINIATURE_CATALOG, PAINT_STYLES } from '../shared/modelsCatalog.js';
 import { openHeroArmoryModal, getHeroDisplaySummary } from './components/heroPicker3d.js';
 import {
@@ -895,14 +896,19 @@ function renderHome() {
           }
           ${renderGithubRainbowBtn()}
         </div>
-        <a
-          href="https://eduardoherrero2026resumen.netlify.app"
-          target="_blank"
-          rel="noopener noreferrer"
-          style="margin-top:10px;display:inline-block;font-size:0.74rem;letter-spacing:0.14em;color:rgba(251,146,60,0.82);font-weight:600;text-decoration:none;"
-        >
-          dev_@postlalon
-        </a>
+        <div style="margin-top:10px;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;">
+          <span style="font-size:0.68rem;font-weight:700;padding:2px 10px;border-radius:999px;background:rgba(247,220,111,0.12);border:1px solid rgba(247,220,111,0.34);color:#fef08a;letter-spacing:0.06em;">
+            Versión ${APP_VERSION}
+          </span>
+          <a
+            href="https://eduardoherrero2026resumen.netlify.app"
+            target="_blank"
+            rel="noopener noreferrer"
+            style="font-size:0.74rem;letter-spacing:0.14em;color:rgba(251,146,60,0.85);font-weight:600;text-decoration:none;"
+          >
+            dev by_@postlalon
+          </a>
+        </div>
       </section>
     `;
   } else if (app.homeTab === 'online') {
@@ -1105,14 +1111,20 @@ function renderHome() {
           <div class="ios-row-body">
             <div class="ios-row-title">${t('githubTitle')}</div>
             <div class="ios-row-sub">${t('githubSub')}</div>
-            <a
-              href="https://eduardoherrero2026resumen.netlify.app"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="creator-badge-link"
-            >
-              ✦ dev_@postlalon ↗
-            </a>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;">
+              <span style="font-size:0.76rem;font-weight:800;padding:5px 11px;border-radius:999px;background:linear-gradient(135deg,rgba(247,220,111,0.18),rgba(212,175,55,0.08));border:1px solid rgba(247,220,111,0.42);color:#fef08a;letter-spacing:0.04em;box-shadow:inset 0 1px 0 rgba(255,255,255,0.15);">
+                Versión ${APP_VERSION}
+              </span>
+              <a
+                href="https://eduardoherrero2026resumen.netlify.app"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="creator-badge-link"
+                style="margin-top:0;"
+              >
+                ✦ dev by_@postlalon ↗
+              </a>
+            </div>
           </div>
           <div class="github-settings-action">
             ${renderGithubRainbowBtn()}

@@ -4,17 +4,17 @@
 
 <br/>
 
-# ✦ Héroes del Portal - No Te Enojes (v2.1) ✦
+# ✦ Héroes del Portal - No Te Enojes (v2.1.1) ✦
 ### *Ludo — Heroes of the Portal (Parcheesi, 3D Miniatures & D&D Edition)*
 
 **El clásico No Te Enojes y Parchís reinventado para la era moderna: 35+ Personajes 3D personalizables por ficha, Tablero 2D ↔ 3D, Multijugador Online, Modo TV con Vara Mágica y Taller de Tableros Personalizados.**
 
-*Classic Ludo & Parcheesi reimagined: 35+ customizable 3D miniatures per pawn, D&D-inspired game modes, Instant 2D ↔ 3D (Three.js), Online Multiplayer, TV Mode with Magic Wand (Gyroscope) & Touch Scepter, Custom Board Builder & Installable PWA.*
+*Free open-source 3D Ludo & Parcheesi web game built with Three.js & Socket.IO: 35+ customizable 3D character miniatures per pawn, D&D-inspired game modes, Instant 2D ↔ 3D switching, Real-time Online Multiplayer, Smart TV Mode with Phone Magic Wand (Gyroscope) & Touch Scepter, Custom Board Builder & Installable PWA.*
 
 <p>
   <a href="https://heroesdelportal.netlify.app"><img src="https://img.shields.io/badge/🎮_Jugar_Ahora-Netlify_Live-00C7B7?style=for-the-badge" alt="Jugar Ahora" /></a>
   <a href="https://heroes-del-portal-2.onrender.com"><img src="https://img.shields.io/badge/⚡_Servidor_Realtime-Render-46E3B7?style=for-the-badge" alt="Servidor Render" /></a>
-  <img src="https://img.shields.io/badge/Versión-v2.1.0-D4AF37?style=for-the-badge" alt="v2.1.0" />
+  <img src="https://img.shields.io/badge/Versión-v2.1.1-D4AF37?style=for-the-badge" alt="v2.1.1" />
   <img src="https://img.shields.io/badge/Miniaturas_3D-35+_Héroes-8B5CF6?style=for-the-badge" alt="35+ Miniaturas 3D" />
   <img src="https://img.shields.io/badge/3D_Engine-Three.js-000000?style=for-the-badge&logo=threedotjs" alt="Three.js" />
   <img src="https://img.shields.io/badge/Multiplayer-Socket.IO-010101?style=for-the-badge&logo=socketdotio" alt="Socket.IO" />
@@ -193,6 +193,14 @@ Coloca tus imágenes PNG circulares en `public/assets/pawns/` con los nombres `m
 
 ---
 
+## 🌍 About / Acerca del Proyecto (English & Español)
+
+**Ludo — Heroes of the Portal (*No Te Enojes / Parchís 3D*)** is a free browser-based multiplayer board game combining classic Ludo/Parcheesi rules with tabletop RPG miniatures and party-game TV controls. Play instantly on desktop, mobile (PWA), or cast to a Smart TV and use your phone as a gyroscope Magic Wand or Touch Scepter.
+
+- **Keywords / Búsquedas:** `No Te Enojes online gratis`, `Parchís 3D multijugador`, `Ludo 3D Three.js`, `Socket.IO multiplayer board game`, `D&D Ludo`, `Smart TV party game phone controller`, `PWA board game`, `GLB 3D miniatures`.
+
+---
+
 <div align="center">
-  <p>Hecho con ✨ por <strong>postlalon</strong> • Si te gustó el proyecto, ¡dale una ⭐ en GitHub!</p>
+  <p>Hecho con ✨ por <a href="https://eduardoherrero2026resumen.netlify.app"><strong>Eduardo Herrero (@postlalon)</strong></a> • Si te gustó el proyecto, ¡dale una ⭐ en GitHub!</p>
 </div>
