@@ -5,14 +5,14 @@
 <br/>
 
 # ✦ Héroes del Portal - No Te Enojes ✦
-### *Heroes of the Portal - Don't Get Mad*
+### *Ludo — Heroes of the Portal (Parcheesi & D&D Edition)*
 
 **El clásico No Te Enojes y Parchís reinventado para la era moderna: Tablero 2D ↔ 3D, Multijugador Online, Modo TV con Vara Mágica y Taller de Tableros Personalizados.**
 
-*The classic Don't Get Mad & Parcheesi reimagined: Instant 2D ↔ 3D (Three.js), Online Multiplayer, TV Mode with Magic Wand (Gyroscope) & Touch Scepter, Custom Board Builder & Installable PWA.*
+*Classic Ludo & Parcheesi reimagined: D&D-inspired game modes, Instant 2D ↔ 3D (Three.js), Online Multiplayer, TV Mode with Magic Wand (Gyroscope) & Touch Scepter, Custom Board Builder & Installable PWA.*
 
 <p>
-  <a href="https://juegonoteenojes.netlify.app"><img src="https://img.shields.io/badge/🎮_Jugar_Ahora-Netlify_Live-00C7B7?style=for-the-badge" alt="Jugar Ahora" /></a>
+  <a href="https://heroesdelportal.netlify.app"><img src="https://img.shields.io/badge/🎮_Jugar_Ahora-Netlify_Live-00C7B7?style=for-the-badge" alt="Jugar Ahora" /></a>
   <a href="https://heroes-del-portal-2.onrender.com"><img src="https://img.shields.io/badge/⚡_Servidor_Realtime-Render-46E3B7?style=for-the-badge" alt="Servidor Render" /></a>
   <img src="https://img.shields.io/badge/3D_Engine-Three.js-000000?style=for-the-badge&logo=threedotjs" alt="Three.js" />
   <img src="https://img.shields.io/badge/Multiplayer-Socket.IO-010101?style=for-the-badge&logo=socketdotio" alt="Socket.IO" />
@@ -140,8 +140,8 @@ Convierte la sala de tu casa en una consola de mesa sin comprar controles extra.
 
 ```bash
 # 1. Clona el repositorio
-git clone https://github.com/postlalon/heroes-del-portal-2.git
-cd heroes-del-portal-2
+git clone https://github.com/postlalon/Ludo-Heroes-of-the-Portal-No-Te-Enojes.git
+cd Ludo-Heroes-of-the-Portal-No-Te-Enojes
 
 # 2. Instala dependencias
 npm install

@@ -66,10 +66,10 @@ const DICT = {
     room: 'SALA',
   },
   en: {
-    appTitle: "Heroes of the Portal - Don't Get Mad",
+    appTitle: 'Ludo - Heroes of the Portal',
     heroTitle: 'HEROES OF THE PORTAL',
     heroKicker: 'A variation of',
-    heroSubTag: "Don't Get Mad & Parcheesi",
+    heroSubTag: 'Ludo & Parcheesi',
     eyebrow: 'Heroes of the Portal • Edition 2.0',
     subtitle: 'Cross the portals, master your arcane pacts, and switch between 2D and 3D anytime.',
     startPlaying: 'Start Playing',
