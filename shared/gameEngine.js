@@ -72,6 +72,7 @@ export function createInitialState(config = {}) {
       name: chosenAbility,
       desc: template.desc,
       icon: template.icon,
+      svg: template.svg,
       uses,
     };
 
@@ -102,6 +103,7 @@ export function createInitialState(config = {}) {
     grantExtraTurn: false,
     modes,
     pawnValue: Math.max(1, parseInt(config.pawnValue, 10) || 5),
+    dominacionTarget: Math.max(1, parseInt(config.dominacionTarget, 10) || 11),
     playerLevels,
     playerProgressPct: Object.fromEntries(playerColors.map((c) => [c, 0])),
     shieldedPawnId: null,
@@ -597,7 +599,8 @@ function registerCaptureScoring(state, capturerColor, victimColor) {
   }
   if (state.modes.dominacion) {
     state.scores.dominacion[capturerColor] = (state.scores.dominacion[capturerColor] || 0) + 1;
-    if (state.scores.dominacion[capturerColor] >= 11) {
+    const target = state.dominacionTarget || 11;
+    if (state.scores.dominacion[capturerColor] >= target) {
       state.winner = capturerColor;
     }
   }

@@ -194,6 +194,7 @@ io.on('connection', (socket) => {
         numPawnsPerPlayer: 4,
         modes: { epic: true, codicia: false, dominacion: false, progreso: false },
         pawnValue: 5,
+        dominacionTarget: 11,
         playerAbilities: defaultAbilities,
       },
       gameState: null,
@@ -303,6 +304,7 @@ io.on('connection', (socket) => {
     if (newConfig.numPawnsPerPlayer) room.config.numPawnsPerPlayer = newConfig.numPawnsPerPlayer;
     if (newConfig.modes) room.config.modes = { ...room.config.modes, ...newConfig.modes };
     if (newConfig.pawnValue) room.config.pawnValue = newConfig.pawnValue;
+    if (newConfig.dominacionTarget) room.config.dominacionTarget = Math.max(1, parseInt(newConfig.dominacionTarget, 10) || 11);
     if (newConfig.playerAbilities) {
       room.config.playerAbilities = { ...room.config.playerAbilities, ...newConfig.playerAbilities };
     }
@@ -483,6 +485,11 @@ io.on('connection', (socket) => {
     if (!currentRoomCode) return;
     const room = rooms.get(currentRoomCode);
     if (!room) return;
+
+    // Si este mando tenía activo el puntero (Vara Mágica / Cetro), ocultarlo en la TV al instante
+    if (room.tvSocketId && socket.id !== room.tvSocketId) {
+      io.to(room.tvSocketId).emit('tv:pointer', { socketId: socket.id, active: false });
+    }
 
     room.controllers.delete(socket.id);
     for (const c of PLAYER_COLORS) {

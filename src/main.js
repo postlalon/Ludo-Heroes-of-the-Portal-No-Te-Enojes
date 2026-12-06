@@ -60,11 +60,12 @@ window.addEventListener('appinstalled', () => {
 function detectDeviceInfo() {
   const ua = navigator.userAgent || '';
   const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
-  if (/iPhone|iPad|iPod/i.test(ua)) return { name: 'iPhone / iPad', kind: 'ios', isStandalone };
-  if (/Android/i.test(ua)) return { name: 'Android', kind: 'android', isStandalone };
-  if (/Windows/i.test(ua)) return { name: 'Windows', kind: 'windows', isStandalone };
-  if (/Macintosh|Mac OS/i.test(ua)) return { name: 'macOS', kind: 'mac', isStandalone };
-  return { name: 'Dispositivo Web', kind: 'other', isStandalone };
+  const isOpera = /OPR\/|Opera/i.test(ua);
+  if (/iPhone|iPad|iPod/i.test(ua)) return { name: 'iPhone / iPad', kind: 'ios', isStandalone, isOpera };
+  if (/Android/i.test(ua)) return { name: 'Android', kind: 'android', isStandalone, isOpera };
+  if (/Windows/i.test(ua)) return { name: 'Windows', kind: 'windows', isStandalone, isOpera };
+  if (/Macintosh|Mac OS/i.test(ua)) return { name: 'macOS', kind: 'mac', isStandalone, isOpera };
+  return { name: 'Dispositivo Web', kind: 'other', isStandalone, isOpera };
 }
 
 async function triggerInstallApp() {
@@ -79,10 +80,12 @@ async function triggerInstallApp() {
     if (res?.outcome === 'accepted') deferredInstallPrompt = null;
     return;
   }
-  if (dev.kind === 'ios') {
+  if (dev.isOpera && dev.kind === 'windows') {
+    alert('Opera en Windows no soporta instalar aplicaciones web (PWA). Abre https://juegonoteenojes.netlify.app en Microsoft Edge o Google Chrome para instalarla con su ícono en tu escritorio.');
+  } else if (dev.kind === 'ios') {
     alert('En iPhone/iPad (Safari): toca el botón Compartir (⬆️) abajo y luego elige "Agregar a pantalla de inicio".');
   } else {
-    alert(`Para instalar en ${dev.name}: abre el menú de Chrome/Edge (⋮) y elige "Instalar aplicación" (requiere abrir la app desde tu enlace HTTPS o localhost).`);
+    alert(`Para instalar en ${dev.name}: abre el menú de Chrome/Edge (⋮) y elige "Instalar aplicación".`);
   }
 }
 
@@ -155,6 +158,7 @@ const app = {
     numPawnsPerPlayer: 4,
     modes: { epic: true, codicia: false, dominacion: false, progreso: false },
     pawnValue: 5,
+    dominacionTarget: 11,
     playerIsNpc: { morado: false, azul: false, verde: false, amarillo: false },
     playerAbilities: {
       morado: { name: 'Velocidad +1' },
@@ -491,6 +495,8 @@ function destroyPortalBackdrop() {
 function destroyRenderers() {
   clearTimeout(app.localNpcTimer);
   destroyPortalBackdrop();
+  document.getElementById('wii-cursor')?.remove();
+  app.tvCursorTarget.active = false;
   if (app.board2d) {
     app.board2d.destroy();
     app.board2d = null;
@@ -686,11 +692,28 @@ function renderBoardPickerModal(targetEl, onDone = null) {
   };
 }
 
+function renderGithubRainbowBtn() {
+  return `
+    <a class="gh-rainbow-btn" href="https://github.com/postlalon/heroes-del-portal-2" target="_blank" rel="noopener noreferrer">
+      <svg class="gh-logo" viewBox="0 0 438.549 438.549" aria-hidden="true">
+        <path fill="#fff" d="M409.132 114.573c-19.608-33.596-46.205-60.194-79.798-79.8-33.598-19.607-70.277-29.408-110.063-29.408-39.781 0-76.472 9.804-110.063 29.408-33.596 19.605-60.192 46.204-79.8 79.8C9.803 148.168 0 184.854 0 224.63c0 47.78 13.94 90.745 41.827 128.906 27.884 38.164 63.906 64.572 108.063 79.227 5.14.954 8.945.283 11.419-1.996 2.475-2.282 3.711-5.14 3.711-8.562 0-.571-.049-5.708-.144-15.417a2549.81 2549.81 0 01-.144-25.406l-6.567 1.136c-4.187.767-9.469 1.092-15.846 1-6.374-.089-12.991-.757-19.842-1.999-6.854-1.231-13.229-4.086-19.13-8.559-5.898-4.473-10.085-10.328-12.56-17.556l-2.855-6.57c-1.903-4.374-4.899-9.233-8.992-14.559-4.093-5.331-8.232-8.945-12.419-10.848l-1.999-1.431c-1.332-.951-2.568-2.098-3.711-3.429-1.142-1.331-1.997-2.663-2.568-3.997-.572-1.335-.098-2.43 1.427-3.289 1.525-.859 4.281-1.276 8.28-1.276l5.708.853c3.807.763 8.516 3.042 14.133 6.851 5.614 3.806 10.229 8.754 13.846 14.842 4.38 7.806 9.657 13.754 15.846 17.847 6.184 4.093 12.419 6.136 18.699 6.136 6.28 0 11.704-.476 16.274-1.423 4.565-.952 8.848-2.383 12.847-4.285 1.713-12.758 6.377-22.559 13.988-29.41-10.848-1.14-20.601-2.857-29.264-5.14-8.658-2.286-17.605-5.996-26.835-11.14-9.235-5.137-16.896-11.516-22.985-19.126-6.09-7.614-11.088-17.61-14.987-29.979-3.901-12.374-5.852-26.648-5.852-42.826 0-23.035 7.52-42.637 22.557-58.817-7.044-17.318-6.379-36.732 1.997-58.24 5.52-1.715 13.706-.428 24.554 3.853 10.85 4.283 18.794 7.952 23.84 10.994 5.046 3.041 9.089 5.618 12.135 7.708 17.705-4.947 35.976-7.421 54.818-7.421s37.117 2.474 54.823 7.421l10.849-6.849c7.419-4.57 16.18-8.758 26.262-12.565 10.088-3.805 17.802-4.853 23.134-3.138 8.562 21.509 9.325 40.922 2.279 58.24 15.036 16.18 22.559 35.787 22.559 58.817 0 16.178-1.958 30.497-5.853 42.966-3.9 12.471-8.941 22.457-15.125 29.979-6.191 7.521-13.901 13.85-23.131 18.986-9.232 5.14-18.182 8.85-26.84 11.136-8.662 2.286-18.415 4.004-29.263 5.146 9.894 8.562 14.842 22.077 14.842 40.539v60.237c0 3.422 1.19 6.279 3.572 8.562 2.379 2.279 6.136 2.95 11.276 1.995 44.163-14.653 80.185-41.062 108.068-79.226 27.88-38.161 41.825-81.126 41.825-128.906-.01-39.771-9.818-76.454-29.414-110.049z"/>
+      </svg>
+      <span>Star on GitHub</span>
+      <span class="gh-star-wrap">
+        <svg class="gh-star" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path fill-rule="evenodd" clip-rule="evenodd" d="M10.788 3.21c.448-1.077 1.976-1.077 2.424 0l2.082 5.006 5.404.434c1.164.093 1.636 1.545.749 2.305l-4.117 3.527 1.257 5.273c.271 1.136-.964 2.033-1.96 1.425L12 18.354 7.373 21.18c-.996.608-2.231-.29-1.96-1.425l1.257-5.273-4.117-3.527c-.887-.76-.415-2.212.749-2.305l5.404-.434 2.082-5.005Z"/>
+        </svg>
+        <span class="gh-count">2.0</span>
+      </span>
+    </a>
+  `;
+}
+
 function renderRulesModal(targetEl) {
   const abilitiesRows = Object.entries(EPIC_ABILITIES)
     .map(
       ([name, ab]) =>
-        `<li><strong>${ab.icon} ${name}</strong> (${ab.uses === Infinity ? '∞ usos' : `${ab.uses} usos`}): ${ab.desc}</li>`
+        `<li><strong>${ab.svg || ab.icon} ${name}</strong> (${ab.uses === Infinity ? '∞ usos' : `${ab.uses} usos`}): ${ab.desc}</li>`
     )
     .join('');
 
@@ -752,7 +775,7 @@ function renderRulesModal(targetEl) {
                 <ul style="padding-left:16px;margin-top:4px;">${abilitiesRows}</ul>
               </li>
               <li><strong>💰 Codicia:</strong> cada captura suma el valor de ficha como deuda/ganancia. <em>Banquete del Ganador:</em> al ganar, el vencedor captura automáticamente todas las fichas enemigas activas en el tablero.</li>
-              <li><strong>🔥 Dominación:</strong> gana instantáneamente el primer jugador que alcance <strong>11 capturas</strong>.</li>
+              <li><strong>🔥 Dominación:</strong> gana instantáneamente el primer jugador que alcance <strong>11 capturas</strong> — o la <strong>meta de capturas personalizada</strong> que elijan antes de empezar (configurable de 1 a 50, con accesos rápidos de 5, 8, 11 o 15).</li>
               <li><strong>📈 Progreso (Dinámico):</strong> depende del avance de tu <strong>ficha más adelantada activa en el tablero</strong>:
                 <ul style="padding-left:16px;margin-top:4px;">
                   <li><strong>Nivel 1 (≥ 25%):</strong> puedes sacar fichas de base con un <strong>5</strong>.</li>
@@ -832,23 +855,29 @@ function renderHome() {
 
   if (app.homeTab === 'inicio') {
     const dev = detectDeviceInfo();
+    if (t('appTitle') && t('appTitle') !== 'appTitle') {
+      document.title = t('appTitle');
+    }
     tabContent = `
       <section class="home-center-stage">
-        <h1 class="home-title-hero">HÉROES DEL PORTAL</h1>
-        <div class="home-variation-kicker">Una variación de</div>
-        <div class="home-version-tag">No Te Enojes y Parchís</div>
+        <h1 class="home-title-hero">${t('heroTitle') !== 'heroTitle' ? t('heroTitle') : 'HÉROES DEL PORTAL'}</h1>
+        <div class="home-variation-kicker">${t('heroKicker') !== 'heroKicker' ? t('heroKicker') : 'Una variación de'}</div>
+        <div class="home-version-tag">${t('heroSubTag') !== 'heroSubTag' ? t('heroSubTag') : 'No Te Enojes y Parchís'}</div>
         <div class="dnd-hero-actions" style="justify-content:center;margin-top:12px;">
           <button class="neu-start-btn" id="btn-go-local">${t('startPlaying')}</button>
         </div>
         <p class="home-subtitle-hero">${t('subtitle')}</p>
-        ${
-          !dev.isStandalone
-            ? `<button class="btn btn-sm" id="btn-home-install" style="margin-top:4px;">
-                <img src="/icon.svg" alt="" style="width:18px;height:18px;border-radius:4px;" />
-                Instalar en ${dev.name}
-              </button>`
-            : ''
-        }
+        <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:center;margin-top:6px;">
+          ${
+            !dev.isStandalone
+              ? `<button class="btn btn-sm" id="btn-home-install">
+                  <img src="/icon.svg" alt="" style="width:18px;height:18px;border-radius:4px;" />
+                  Instalar en ${dev.name}
+                </button>`
+              : ''
+          }
+          ${renderGithubRainbowBtn()}
+        </div>
       </section>
     `;
   } else if (app.homeTab === 'online') {
@@ -1038,6 +1067,17 @@ function renderHome() {
             <div class="ios-row-title">Fichas PNG circulares locales</div>
             <div class="ios-row-sub" style="word-break:break-all;">public/assets/pawns/ (morado.png, azul.png, verde.png, amarillo.png)</div>
           </div>
+        </div>
+      </div>
+
+      <div class="ios-section-label">PROYECTO EN GITHUB</div>
+      <div class="ios-group">
+        <div class="ios-row" style="cursor:default;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+          <div class="ios-row-body">
+            <div class="ios-row-title">Héroes del Portal 2.0 (Open Source)</div>
+            <div class="ios-row-sub">Apoya el proyecto con una estrella, reporta ideas o descarga actualizaciones</div>
+          </div>
+          ${renderGithubRainbowBtn()}
         </div>
       </div>
     `;
@@ -1297,6 +1337,23 @@ function renderLocalSetup() {
                 </div>`
               : ''
           }
+
+          ${
+            cfg.modes.dominacion
+              ? `<div class="config-group">
+                  <div class="section-title">Capturas para Ganar (Dominación)</div>
+                  <div class="pill-row" style="align-items:center;">
+                    ${[5, 8, 11, 15]
+                      .map(
+                        (v) =>
+                          `<button class="pill-toggle ${cfg.dominacionTarget === v ? 'active' : ''}" data-dom-target="${v}">${v}</button>`
+                      )
+                      .join('')}
+                    <input type="number" class="input-field" id="local-dom-target" value="${cfg.dominacionTarget}" min="1" max="50" style="width:86px;text-align:center;" />
+                  </div>
+                </div>`
+              : ''
+          }
         </div>
 
         <div class="surface-card">
@@ -1367,6 +1424,19 @@ function renderLocalSetup() {
   if (pvInput) {
     pvInput.onchange = () => {
       cfg.pawnValue = Math.max(1, parseInt(pvInput.value, 10) || 5);
+    };
+  }
+  document.querySelectorAll('[data-dom-target]').forEach((b) => {
+    b.onclick = () => {
+      cfg.dominacionTarget = Number(b.dataset.domTarget);
+      render();
+    };
+  });
+  const domInput = document.getElementById('local-dom-target');
+  if (domInput) {
+    domInput.onchange = () => {
+      cfg.dominacionTarget = Math.max(1, parseInt(domInput.value, 10) || 11);
+      render();
     };
   }
   document.querySelectorAll('[data-toggle-npc]').forEach((b) => {
@@ -1462,6 +1532,23 @@ function renderLobby() {
                 .join('')}
             </div>
           </div>
+
+          ${
+            cfg.modes.dominacion
+              ? `<div class="config-group">
+                  <div class="section-title">Capturas para Ganar (Dominación)</div>
+                  <div class="pill-row" style="align-items:center;">
+                    ${[5, 8, 11, 15]
+                      .map(
+                        (v) =>
+                          `<button class="pill-toggle ${(cfg.dominacionTarget || 11) === v ? 'active' : ''}" data-r-dom="${v}">${v}</button>`
+                      )
+                      .join('')}
+                    <input type="number" class="input-field" id="room-dom-target" value="${cfg.dominacionTarget || 11}" min="1" max="50" style="width:86px;text-align:center;" />
+                  </div>
+                </div>`
+              : ''
+          }
 
           <div class="section-title">Asientos</div>
           <div class="seats-grid">
@@ -1562,6 +1649,12 @@ function renderLobby() {
       const k = b.dataset.rMode;
       app.socket?.emit('room:updateConfig', { modes: { [k]: !cfg.modes[k] } });
     };
+  });
+  document.querySelectorAll('[data-r-dom]').forEach((b) => {
+    b.onclick = () => app.socket?.emit('room:updateConfig', { dominacionTarget: Number(b.dataset.rDom) });
+  });
+  document.getElementById('room-dom-target')?.addEventListener('change', (e) => {
+    app.socket?.emit('room:updateConfig', { dominacionTarget: Math.max(1, parseInt(e.target.value, 10) || 11) });
   });
   document.querySelectorAll('[data-r-npc]').forEach((b) => {
     b.onclick = () => {
@@ -1824,9 +1917,9 @@ function updateGameUI() {
               </div>
             </div>
             <div class="player-mini-meta">
-              ${st.modes.epic && ab ? `<span>${ab.icon} ${ab.name} (${ab.uses === -1 ? '∞' : ab.uses})</span>` : ''}
+              ${st.modes.epic && ab ? `<span style="display:inline-flex;align-items:center;gap:4px;">${ab.svg || EPIC_ABILITIES[ab.name]?.svg || ab.icon} ${ab.name} (${ab.uses === -1 ? '∞' : ab.uses})</span>` : ''}
               ${st.modes.codicia ? `<span>💰 ${formatCodicia(st.earnings[color] || 0)}</span>` : ''}
-              ${st.modes.dominacion ? `<span>⚔️ ${st.scores.dominacion[color] || 0}/11</span>` : ''}
+              ${st.modes.dominacion ? `<span>⚔️ ${st.scores.dominacion[color] || 0}/${st.dominacionTarget || 11}</span>` : ''}
               ${st.modes.progreso ? `<span>📈 Nv.${st.playerLevels[color] || 0}</span>` : ''}
             </div>
           </div>
@@ -2132,9 +2225,9 @@ function renderController() {
 
         <div class="ctrl-stats-strip">
           <span class="ctrl-stat-chip">${ICONS.goalStar} Metas: <strong>${finishedCount}/${st.numPawnsPerPlayer}</strong></span>
-          ${st.modes.epic && ability ? `<span class="ctrl-stat-chip">${ability.icon} ${ability.name} (${ability.uses === -1 ? '∞' : ability.uses})</span>` : ''}
+          ${st.modes.epic && ability ? `<span class="ctrl-stat-chip">${ability.svg || EPIC_ABILITIES[ability.name]?.svg || ability.icon} ${ability.name} (${ability.uses === -1 ? '∞' : ability.uses})</span>` : ''}
           ${st.modes.codicia ? `<span class="ctrl-stat-chip">💰 ${formatCodicia(st.earnings[focusColor] || 0)}</span>` : ''}
-          ${st.modes.dominacion ? `<span class="ctrl-stat-chip">⚔️ ${st.scores.dominacion[focusColor] || 0}/11</span>` : ''}
+          ${st.modes.dominacion ? `<span class="ctrl-stat-chip">⚔️ ${st.scores.dominacion[focusColor] || 0}/${st.dominacionTarget || 11}</span>` : ''}
           ${st.modes.progreso ? `<span class="ctrl-stat-chip">📈 Nv.${st.playerLevels[focusColor] || 0}</span>` : ''}
         </div>
 
@@ -2245,19 +2338,19 @@ function renderController() {
           </div>
 
           ${
-            app.pointerMode !== 'off'
-              ? `<button class="neu-btn wii-click-big" id="btn-wii-click">Click</button>`
-              : `<p style="font-size:0.78rem;color:var(--label-tertiary);text-align:center;">Activa la Vara Mágica (giroscopio) o el Cetro Táctil (deslizar) para apuntar a la TV.</p>`
-          }
-
-          ${
             app.pointerMode === 'wand'
               ? `<button class="btn btn-sm" id="btn-wii-recenter">${ICONS.wand} Centrar Vara</button>`
               : app.pointerMode === 'scepter'
                 ? `<div class="wii-trackpad" id="wii-trackpad">
                     ${ICONS.scepter} Desliza el dedo aquí para mover el Cetro en la TV
                   </div>`
-                : ''
+                : `<p style="font-size:0.78rem;color:var(--label-tertiary);text-align:center;">Activa la Vara Mágica (giroscopio) o el Cetro Táctil (deslizar) para apuntar a la TV.</p>`
+          }
+
+          ${
+            app.pointerMode !== 'off'
+              ? `<button class="neu-btn wii-click-big" id="btn-wii-click">Click</button>`
+              : ''
           }
         </div>
       </div>

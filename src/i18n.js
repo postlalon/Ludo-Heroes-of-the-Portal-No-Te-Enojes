@@ -15,6 +15,10 @@ export const LANGUAGES = [
 
 const DICT = {
   es: {
+    appTitle: 'Héroes del Portal - No te enojes',
+    heroTitle: 'HÉROES DEL PORTAL',
+    heroKicker: 'Una variación de',
+    heroSubTag: 'No Te Enojes y Parchís',
     eyebrow: 'Héroes del Portal • Edición 2.0',
     subtitle: 'Cruza los portales, domina tus pactos arcanos y alterna entre 2D y 3D en cualquier momento.',
     startPlaying: 'Comenzar a Jugar',
@@ -62,7 +66,11 @@ const DICT = {
     room: 'SALA',
   },
   en: {
-    eyebrow: 'Portal Heroes • Edition 2.0',
+    appTitle: "Heroes of the Portal - Don't Get Mad",
+    heroTitle: 'HEROES OF THE PORTAL',
+    heroKicker: 'A variation of',
+    heroSubTag: "Don't Get Mad & Parcheesi",
+    eyebrow: 'Heroes of the Portal • Edition 2.0',
     subtitle: 'Cross the portals, master your arcane pacts, and switch between 2D and 3D anytime.',
     startPlaying: 'Start Playing',
     tabHome: 'Home',

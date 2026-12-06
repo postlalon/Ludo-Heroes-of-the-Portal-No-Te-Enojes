@@ -286,16 +286,16 @@ h3,
 
 .wii-trackpad {
   width: 100%;
-  height: 132px;
-  border-radius: 14px;
-  background: radial-gradient(circle at center, rgba(155, 89, 182, 0.16), rgba(6, 7, 11, 0.92));
+  height: 215px;
+  border-radius: 16px;
+  background: radial-gradient(circle at center, rgba(155, 89, 182, 0.2), rgba(6, 7, 11, 0.94));
   border: 1.5px dashed var(--hairline-gold);
   display: flex;
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 12px;
-  font-size: 0.84rem;
+  padding: 16px;
+  font-size: 0.88rem;
   color: var(--label-secondary);
   touch-action: none;
   user-select: none;
@@ -316,7 +316,7 @@ h3,
   gap: 8px;
 }
 
-/* --- PORTAL ORGÁNICO MORADO OSCURO Y VERDE ESMERALDA + CUBO 3D WIREFRAME --- */
+/* --- PORTAL ORGÁNICO OPTIMIZADO A 60FPS GPU (sin hue-rotate ni drop-shadow costosos) --- */
 .portal-css-stage {
   position: fixed;
   inset: 0;
@@ -326,50 +326,44 @@ h3,
   pointer-events: none;
   overflow: hidden;
   background: radial-gradient(circle at 50% 48%, #160a28 0%, #06090e 70%, #020305 100%);
-  --speed: 220ms;
+  --speed: 240ms;
+  contain: strict;
 }
 
 .portal-css-stage .portal-blob {
   position: absolute;
   top: 50%;
   left: 50%;
-  transform: translate(var(--x, -50%), var(--y, -50%)) rotate(0deg);
-  font-size: clamp(27vmin, 34vmin, 42vmin);
+  transform: translate3d(var(--x, -50%), var(--y, -50%), 0) rotate(0deg);
+  font-size: clamp(26vmin, 32vmin, 38vmin);
   width: 3em;
   height: 3em;
   border-radius: 88% 96% 84% 106%;
   mix-blend-mode: screen;
-  filter: hue-rotate(0deg);
   animation: portalWobble calc(var(--speed) * var(--t)) linear infinite;
-  box-shadow: 0 0 0.28em 0.08em rgba(0, 0, 0, 0.55) inset, 0 0 0.14em 0 rgba(255, 255, 255, 0.28);
-  opacity: 0.68;
+  opacity: 0.62;
+  will-change: transform;
 }
 
-/* Verdes oscuros DEBAJO (capas 1 y 2) y morados oscuros ENCIMA (capas 3, 4 y 5) */
+/* Verdes oscuros DEBAJO (capas 1 y 2) y morados oscuros ENCIMA (capas 3 y 4) */
 .portal-css-stage .portal-blob:nth-child(1) {
   --x: -46%; --y: -52%; --t: 54;
   background: radial-gradient(circle at 55% 45%, #056b48 0%, #033d29 62%, #011a11 100%);
-  opacity: 0.62;
 }
 .portal-css-stage .portal-blob:nth-child(2) {
   --x: -53%; --y: -45%; --t: 68;
   background: radial-gradient(circle at 40% 60%, #065f46 0%, #022c22 65%, #011510 100%);
-  opacity: 0.58;
 }
 .portal-css-stage .portal-blob:nth-child(3) {
   --x: -54%; --y: -53%; --t: 37;
   background: radial-gradient(circle at 38% 38%, #6d28d9 0%, #3b0764 65%, #19042c 100%);
-  opacity: 0.68;
 }
 .portal-css-stage .portal-blob:nth-child(4) {
   --x: -45%; --y: -48%; --t: 46;
   background: radial-gradient(circle at 45% 60%, #7e22ce 0%, #4c1d95 65%, #1b0633 100%);
-  opacity: 0.64;
 }
 .portal-css-stage .portal-blob:nth-child(5) {
-  --x: -55%; --y: -46%; --t: 60;
-  background: radial-gradient(circle at 50% 50%, #581c87 0%, #2e1065 68%, #090612 100%);
-  opacity: 0.6;
+  display: none;
 }
 
 .portal-cube-canvas {
@@ -378,7 +372,6 @@ h3,
   width: 100%;
   height: 100%;
   pointer-events: none;
-  filter: drop-shadow(0 0 14px rgba(241, 196, 15, 0.5)) drop-shadow(0 0 28px rgba(155, 89, 182, 0.45));
 }
 
 .portal-css-vignette {
@@ -388,17 +381,8 @@ h3,
 }
 
 @keyframes portalWobble {
-  0% {
-    filter: hue-rotate(-10deg);
-    transform: translate(var(--x), var(--y)) rotate(0deg);
-  }
-  50% {
-    filter: hue-rotate(14deg);
-    transform: translate(var(--x), var(--y)) rotate(180deg);
-  }
-  100% {
-    filter: hue-rotate(-10deg);
-    transform: translate(var(--x), var(--y)) rotate(360deg);
+  to {
+    transform: translate3d(var(--x), var(--y), 0) rotate(360deg);
   }
 }
 
@@ -536,6 +520,99 @@ Adaptado a la paleta dorada de Héroes del Portal
 
 .codicia-pos { color: #6ee7b7; font-weight: 700; }
 .codicia-neg { color: #fca5a5; font-weight: 700; }
+
+/*
+From Uiverse.io by elijahgummer - https://uiverse.io/elijahgummer/unlucky-rattlesnake-65
+MIT License, Copyright (c) elijahgummer (Elijah W Gummer)
+Adaptado a CSS puro para Héroes del Portal
+*/
+@keyframes ghRainbow {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+
+.gh-rainbow-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 18px;
+  border-radius: 12px;
+  border: 2px solid transparent;
+  text-decoration: none;
+  cursor: pointer;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: #ffffff;
+  white-space: nowrap;
+  background-image:
+    linear-gradient(#121216, #121216),
+    linear-gradient(#121216 50%, rgba(18, 18, 22, 0.6) 80%, rgba(18, 18, 22, 0)),
+    linear-gradient(90deg, hsl(0, 100%, 63%), hsl(90, 100%, 63%), hsl(210, 100%, 63%), hsl(195, 100%, 63%), hsl(270, 100%, 63%));
+  background-size: 200%;
+  background-clip: padding-box, border-box, border-box;
+  background-origin: border-box;
+  animation: ghRainbow 3s linear infinite;
+  transition: transform 0.2s ease;
+  z-index: 1;
+}
+
+.gh-rainbow-btn::before {
+  content: '';
+  position: absolute;
+  bottom: -22%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 65%;
+  height: 24%;
+  z-index: -1;
+  background: linear-gradient(90deg, hsl(0, 100%, 63%), hsl(90, 100%, 63%), hsl(210, 100%, 63%), hsl(195, 100%, 63%), hsl(270, 100%, 63%));
+  background-size: 200%;
+  filter: blur(12px);
+  animation: ghRainbow 3s linear infinite;
+}
+
+.gh-rainbow-btn:hover {
+  transform: scale(1.05);
+}
+
+.gh-rainbow-btn:active {
+  transform: scale(0.95);
+}
+
+.gh-rainbow-btn svg.gh-logo {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+
+.gh-rainbow-btn .gh-star-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 4px;
+}
+
+.gh-rainbow-btn svg.gh-star {
+  width: 16px;
+  height: 16px;
+  color: #9ca3af;
+  transition: color 0.2s ease, transform 0.2s ease;
+}
+
+.gh-rainbow-btn:hover svg.gh-star {
+  color: #fde047;
+  transform: scale(1.15);
+}
+
+.gh-rainbow-btn .gh-count {
+  font-family: 'Cinzel', serif;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: #ffffff;
+}
 
 .shell-inner {
   max-width: 920px;

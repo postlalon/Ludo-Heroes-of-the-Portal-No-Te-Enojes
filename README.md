@@ -1,36 +1,172 @@
-# 🎲 No Te Enojes 2.0 — Héroes del Portal
+<div align="center">
 
-Versión renovada y multijugador del juego de Parchís **No Te Enojes (Héroes del Portal)** con tablero intercambiable **2D ↔ 3D (Three.js)**, **Multijugador Online**, y **Modo TV con control por teléfono**.
+<img src="public/icon.svg" alt="Héroes del Portal Logo" width="128" height="128" />
 
-## ✨ Novedades
-- **Cambio instantáneo 2D ↔ 3D**: Presiona el botón `🧊 Cambiar a 3D` (o la tecla `3`) en cualquier momento de la partida sin perder tu progreso. Incluye cámara orbital, 3 presets de cámara, fichas 3D esculpidas, portales animados y dado 3D.
-- **Multijugador Online**: Crea una sala con código de 4 letras y juega desde distintos dispositivos con sincronización en tiempo real (Socket.IO).
-- **Modo TV + Control con Teléfonos**:
-  - **Cada jugador con su teléfono**: Escanea el código QR en la TV, elige tu color y tira tus dados y elige fichas desde tu celular.
-  - **1 Teléfono para todos**: Un solo teléfono controla el turno activo de cada jugador en la TV ("Pasa el teléfono a...").
-  - Soporta vibración háptica y opción de **agitar el teléfono para tirar el dado**.
-- **Todas las reglas originales preservadas**: Portales y Nexo Central, barricadas de 3 fichas, penalización de triple 6, Modos **Épico** (6 habilidades), **Codicia** (con Banquete del Ganador), **Dominación** (11 capturas), **Progreso** (3 niveles y Escudo), y Bots (NPC).
+# ✦ Héroes del Portal - No te enojes ✦
+### *Heroes of the Portal - Don't Get Mad*
 
-## 🚀 Cómo ejecutar en tu PC / Red Wi-Fi (Gratis)
+**El clásico No Te Enojes y Parchís reinventado para la era moderna: Tablero 2D ↔ 3D, Multijugador Online, Modo TV con Vara Mágica y Taller de Tableros Personalizados.**
 
-1. Instala dependencias (solo la primera vez):
-   ```bash
-   npm install
-   ```
-2. Inicia en modo desarrollo:
-   ```bash
-   npm run dev
-   ```
-   O compila y corre en modo producción (un solo puerto `3001`, ideal para TV y Wi-Fi):
-   ```bash
-   npm run build
-   npm start
-   ```
-3. Abre la URL de **Red LAN** que aparece en la consola (ej. `http://192.168.1.X:3001`) en tu **TV o PC**, abre **Modo TV** y escanea el código QR desde los teléfonos conectados al mismo Wi-Fi.
+*The classic Don't Get Mad & Parcheesi reimagined: Instant 2D ↔ 3D (Three.js), Online Multiplayer, TV Mode with Magic Wand (Gyroscope) & Touch Scepter, Custom Board Builder & Installable PWA.*
 
-## 🌐 Cómo subirlo GRATIS a Internet (para jugar a distancia)
-1. Sube esta carpeta a un repositorio de GitHub.
-2. Crea un **Web Service** gratuito en [Render.com](https://render.com) o [Railway](https://railway.app):
-   - **Build Command**: `npm install && npm run build`
-   - **Start Command**: `npm start`
-3. ¡Listo! Render te dará una URL `https://tu-juego.onrender.com` y el código QR del Modo TV usará esa URL pública automáticamente.
+<p>
+  <a href="https://juegonoteenojes.netlify.app"><img src="https://img.shields.io/badge/🎮_Jugar_Ahora-Netlify_Live-00C7B7?style=for-the-badge" alt="Jugar Ahora" /></a>
+  <a href="https://heroes-del-portal-2.onrender.com"><img src="https://img.shields.io/badge/⚡_Servidor_Realtime-Render-46E3B7?style=for-the-badge" alt="Servidor Render" /></a>
+  <img src="https://img.shields.io/badge/3D_Engine-Three.js-000000?style=for-the-badge&logo=threedotjs" alt="Three.js" />
+  <img src="https://img.shields.io/badge/Multiplayer-Socket.IO-010101?style=for-the-badge&logo=socketdotio" alt="Socket.IO" />
+  <img src="https://img.shields.io/badge/Idiomas-10_Languages-F1C40F?style=for-the-badge" alt="10 Idiomas" />
+  <img src="https://img.shields.io/badge/PWA-Installable-9B59B6?style=for-the-badge" alt="PWA" />
+</p>
+
+<br/>
+
+<img src="docs/screenshots/horizontal/01-inicio.png" alt="Héroes del Portal - Pantalla de Inicio" width="92%" />
+
+</div>
+
+---
+
+## 🔥 ¿Por qué jugar Héroes del Portal?
+
+Olvídate de los tableros aburridos y estáticos. **Héroes del Portal - No te enojes** transforma las noches de juegos con amigos en una experiencia inolvidable con estética **Dungeons & Dragons + Liquid Glass**, portales dimensionales, poderes arcanos, cambio instantáneo entre **2D y 3D real**, y la posibilidad de **jugar en tu TV usando tu celular como control mágico**.
+
+---
+
+## 🎨 Dale Vida a Tus Partidas: Tableros 100% Personalizables
+
+¿Cansado de jugar siempre en el mismo tablero? Aquí **tú eres el creador del mundo**:
+
+- **Tematiza cada reunión con tus amigos:** crea tableros con tus **personajes favoritos** (anime, videojuegos, películas, cómics), memes del grupo, equipos deportivos o estilos únicos para hacer cada partida irrepetible.
+- **Taller Ensamblador por Partes:** sube tus imágenes paso a paso — *fondo general, casilla normal (se duplica ×56 automáticamente), portales secundarios (×4), Nexo central y las 4 bases* — con guías visuales en tiempo real para que todo quede perfectamente alineado.
+- **Un clic y listo en 2D y 3D:** tu creación se proyecta automáticamente tanto en el tablero plano 2D como sobre el escenario 3D con luces, haces elementales y fichas reliquia. ¡Incluso puedes **descargar tu tablero en PNG** para compartirlo o subir cualquier imagen directa desde tu galería!
+- **¿Prefieres un estilo limpio?** Alterna en cualquier momento al tablero **Arcano Vectorial** (sin personalizar) o a la edición clásica de **Héroes del Portal**.
+
+<div align="center">
+  <table>
+    <tr>
+      <td align="center" width="50%">
+        <img src="docs/screenshots/horizontal/07-tablero-2d-vectorial.png" alt="Tablero 2D Arcano Vectorial" width="100%" /><br/>
+        <sub><b>Tablero 2D Vectorial Limpio</b> — Estética arcana minimalista</sub>
+      </td>
+      <td align="center" width="50%">
+        <img src="docs/screenshots/horizontal/08-tablero-3d-vectorial.png" alt="Tablero 3D Arcano Vectorial" width="100%" /><br/>
+        <sub><b>Tablero 3D Vectorial Limpio</b> — Partículas, Nexo 3D y cámara orbital</sub>
+      </td>
+    </tr>
+    <tr>
+      <td align="center" width="50%">
+        <img src="docs/screenshots/horizontal/03-tablero-2d.png" alt="Tablero 2D Personalizado" width="100%" /><br/>
+        <sub><b>Tablero 2D Personalizado</b> — Con arte, personajes y estilos propios</sub>
+      </td>
+      <td align="center" width="50%">
+        <img src="docs/screenshots/horizontal/04-tablero-3d.png" alt="Tablero 3D Personalizado" width="100%" /><br/>
+        <sub><b>Tablero 3D Personalizado</b> — Tu diseño proyectado en 3D con Three.js</sub>
+      </td>
+    </tr>
+    <tr>
+      <td align="center" colspan="2">
+        <img src="docs/screenshots/horizontal/05-taller-tableros.png" alt="Taller Ensamblador de Tableros" width="82%" /><br/>
+        <sub><b>Taller Ensamblador de Tableros</b> — Sube tus piezas, previsualiza con guías en vivo y úsalo al instante</sub>
+      </td>
+    </tr>
+  </table>
+</div>
+
+---
+
+## 🪄 Modo TV + Vara Mágica y Cetro Táctil: ¿Cómo Funciona?
+
+Convierte la sala de tu casa en una consola de mesa sin comprar controles extra. Solo abre el juego en tu **Smart TV o PC** en **Modo TV**, escanea el **código QR** con tu celular y elige cómo jugar:
+
+1. **📡 Dos modalidades de sala:**
+   - **Cada jugador con su teléfono:** cada amigo escanea el QR y controla únicamente su color en su turno.
+   - **Un solo teléfono para todos:** pasan el mismo celular turno a turno (y también se puede controlar directamente desde la TV en todo momento).
+2. **🎲 Lanza el dado agitando tu celular:** toca el botón **TIRAR** o simplemente **agita el teléfono** como si tuvieras el dado en la mano.
+3. **🪄 Vara Mágica (Giroscopio estilo Wii):** apunta con tu celular hacia la pantalla de la TV y mueve la muñeca. Un algoritmo predictivo a **60 Hz** mueve el puntero mágico en tiempo real sobre el tablero gigante. Si se descalibra, un toque en **Centrar Vara** lo alinea al instante.
+4. **📍 Cetro Táctil (Trackpad mágico):** si prefieres jugar recostado en el sillón, cambia con un toque a **Cetro Táctil** y desliza el dedo sobre la zona táctil amplia para mover el cursor con precisión milimétrica.
+5. **✨ Botón Click gigante:** cuando el puntero esté sobre la ficha o casilla que quieres mover en la TV, presiona el botón dorado **Click** en la parte inferior y ¡listo!
+
+<div align="center">
+  <table>
+    <tr>
+      <td align="center" width="50%">
+        <img src="docs/screenshots/vertical/06-varita-y-cetro.png" alt="Control Remoto: Vara Mágica y Cetro Táctil" width="260" /><br/>
+        <sub><b>Control Remoto Móvil</b> — Dado arriba, selector Vara Mágica / Cetro Táctil y botón Click</sub>
+      </td>
+      <td align="center" width="50%">
+        <img src="docs/screenshots/vertical/01-inicio.png" alt="Inicio Móvil PWA" width="260" /><br/>
+        <sub><b>Experiencia Móvil & PWA</b> — Instalable en Android, iOS, Windows y macOS</sub>
+      </td>
+    </tr>
+  </table>
+</div>
+
+---
+
+## ⚔️ 4 Pactos Arcanos (Modos de Juego Combinables)
+
+Combina las reglas como quieras antes de iniciar cada partida:
+
+- **⚔️ Modo Épico:** cada jugador elige una de **6 habilidades únicas** con íconos D&D — *Velocidad +1*, *Escudo de Energía*, *El Loco de los Portales*, *Invocador Maestro*, *Lanzador de Ataques* y *Maestro Estratégico* (divide movimientos pares entre 2 fichas).
+- **💰 Modo Codicia:** cada captura suma `+$valor` al atacante y resta `-$valor` a la víctima. Al ganar, el **Banquete del Ganador** captura automáticamente todas las fichas enemigas activas dentro del tablero (sin contar las de base).
+- **🔥 Modo Dominación:** gana instantáneamente el primer jugador en alcanzar **11 capturas** — o la **meta personalizada** que elijan (`5`, `8`, `11`, `15` o cualquier número de `1` a `50`).
+- **📈 Modo Progreso (Dinámico):** sube de nivel según tu ficha líder activa (**Nv.1 ≥ 25%**: sacar con 5 • **Nv.2 ≥ 50%**: Escudo Arcano • **Nv.3 ≥ 75%**: sin rebote en meta). Si te comen esa ficha o corona la meta, tu nivel se recalcula.
+
+<div align="center">
+  <img src="docs/screenshots/horizontal/02-modos.png" alt="Pactos Arcanos y Modos de Juego" width="84%" /><br/>
+  <sub><b>Configuración de Partida</b> — Pactos Arcanos, meta de capturas configurable, habilidades D&D y Bots IA</sub>
+</div>
+
+---
+
+## 🌟 Resumen de Características / Key Features
+
+| Característica | Detalle |
+| :--- | :--- |
+| 🧊 **Cambio Instantáneo 2D ↔ 3D** | Alterna en plena partida con un botón (o tecla `3`) entre 2D y **Three.js 3D** con cámara Isométrica, Cenital y Cinemática. |
+| 🌐 **Multijugador Online + Bots en Vivo** | Salas de 4 letras sincronizadas en tiempo real con Socket.IO. Convierte cualquier jugador en **Autómata (Bot IA)** o **Humano** incluso a mitad de la partida. |
+| 🎵 **Audio RPG Estilo Zelda / FF** | Melodía relajada de ocarina en el menú y efectos sintetizados para dados, portales, capturas, escudos y victoria. |
+| 🌍 **10 Idiomas + PWA Instalable** | Español, English, 日本語, Deutsch, Français, Português, Русский, 中文, Italiano y 한국어. Instalable sin tiendas de apps. |
+
+---
+
+## 🛠️ Stack Tecnológico / Tech Stack
+
+- **Frontend:** Vite, Vanilla ES Modules, Three.js (3D + OrbitControls), Web Audio API, PWA (`manifest.json` + `sw.js`).
+- **Backend Multijugador:** Node.js, Express, Socket.IO, QRCode.
+- **Motor Compartido:** `shared/gameEngine.js` y `shared/boardData.js` (determinista, funciona tanto en servidor como offline).
+
+---
+
+## 🚀 Instalación y Ejecución Local / Quick Start
+
+```bash
+# 1. Clona el repositorio
+git clone https://github.com/postlalon/heroes-del-portal-2.git
+cd heroes-del-portal-2
+
+# 2. Instala dependencias
+npm install
+
+# 3. Compila e inicia el servidor (Local + Red Wi-Fi para TV y teléfonos)
+npm run build
+npm start
+```
+
+Abre `http://localhost:3001` en tu PC o usa la dirección de **Red LAN** que imprime la consola para conectar tu Smart TV y teléfonos en el mismo Wi-Fi.
+
+### 🎨 Fichas Personalizadas (Opcional)
+Coloca tus imágenes PNG circulares en `public/assets/pawns/` con los nombres `morado.png`, `azul.png`, `verde.png` y `amarillo.png` para reemplazarlas automáticamente tanto en 2D como en 3D.
+
+---
+
+## ☁️ Despliegue en la Nube / Cloud Deployment
+
+- **Servidor Multijugador (Render):** incluye `render.yaml` listo para desplegar en 1 clic como *Blueprint*.
+- **Frontend Instantáneo (Netlify):** incluye `netlify.toml`. Configura la variable `VITE_SERVER_URL` apuntando a tu servicio de Render para carga en 0 segundos + multijugador en vivo.
+
+---
+
+<div align="center">
+  <p>Hecho con ✨ por <strong>postlalon</strong> • Si te gustó el proyecto, ¡dale una ⭐ en GitHub!</p>
+</div>

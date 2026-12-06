@@ -84,32 +84,38 @@ export const EPIC_ABILITIES = {
   'Velocidad +1': {
     desc: 'Suma +1 al resultado de tu dado en cada turno.',
     uses: Infinity,
-    icon: '⚡',
+    icon: '✦',
+    svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="role-icon-svg"><path d="M13 2 4 14h7l-1 8 10-12h-7l0-8z"/></svg>`,
   },
   'Escudo de Energía': {
     desc: 'Evita que una ficha sea comida por un enemigo.',
     uses: 3,
-    icon: '🛡️',
+    icon: '❖',
+    svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="role-icon-svg"><path d="M12 2 4 5.5v6.2c0 5 3.4 9.1 8 10.8 4.6-1.7 8-5.8 8-10.8V5.5L12 2z"/><circle cx="12" cy="11.5" r="2.6"/></svg>`,
   },
   'El Loco de los Portales': {
     desc: 'Usa portales sin necesidad de sacar 1 o 6.',
     uses: 3,
-    icon: '🌀',
+    icon: '◎',
+    svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="role-icon-svg"><circle cx="12" cy="12" r="9"/><path d="M12 3a6 6 0 0 1 6 6c0 3.3-2.7 6-6 6a3 3 0 0 1-3-3c0-1.7 1.3-3 3-3"/></svg>`,
   },
   'Invocador Maestro': {
     desc: 'Invoca fichas de la base con un 3 (después de sacar la primera).',
     uses: 4,
-    icon: '✨',
+    icon: '✧',
+    svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="role-icon-svg"><path d="M12 2 14.8 9.2 22 12l-7.2 2.8L12 22l-2.8-7.2L2 12l7.2-2.8L12 2z"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg>`,
   },
   'Lanzador de Ataques': {
     desc: 'Elimina automáticamente a un enemigo que caiga en tu casilla de inicio.',
     uses: 3,
-    icon: '⚔️',
+    icon: '⚔',
+    svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="role-icon-svg"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="M13 19l6-6M16 16l4 4M19 21l2-2"/><path d="M9.5 17.5 21 6V3h-3L6.5 14.5"/><path d="M5 16l-2 2"/></svg>`,
   },
   'Maestro Estratégico': {
     desc: 'Si sacas par y tienes 2+ fichas en juego, divide el movimiento entre dos de ellas.',
     uses: Infinity,
-    icon: '♟️',
+    icon: '◈',
+    svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="role-icon-svg"><path d="M6 20h12M7 16h10l-1.5-8h-7L7 16zM8 8V4h2.5v2h3V4H16v4"/></svg>`,
   },
 };
 
