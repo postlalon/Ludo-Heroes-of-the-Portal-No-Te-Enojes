@@ -123,9 +123,9 @@ function loadSavedBoardSkin() {
 }
 function loadSavedViewMode() {
   try {
-    return localStorage.getItem(SAVED_VIEW_KEY) || '2d';
+    return localStorage.getItem(SAVED_VIEW_KEY) || '3d';
   } catch {
-    return '2d';
+    return '3d';
   }
 }
 function loadSavedShake() {
@@ -707,7 +707,11 @@ function renderBoardPickerModal(targetEl, onDone = null) {
         </div>
         <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">
           <label style="font-size:0.84rem;font-weight:600;color:var(--label-secondary);">Subir imagen desde tu dispositivo</label>
-          <input type="file" id="skin-file-input" accept="image/*" class="input-field" style="padding:8px;" />
+          <label class="btn bb-picker-upload-btn" style="width:100%;justify-content:center;cursor:pointer;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <span>Seleccionar imagen del dispositivo</span>
+            <input type="file" id="skin-file-input" accept="image/*" hidden />
+          </label>
         </div>
         <div style="display:flex;gap:8px;">
           <input type="url" id="skin-url-input" class="input-field" placeholder="O pega URL de imagen..." value="${isCustom && app.boardSkin.startsWith('http') ? app.boardSkin : ''}" style="flex:1;" />

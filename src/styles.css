@@ -3592,3 +3592,159 @@ Adaptado a CSS puro para Héroes del Portal
     font-size: 0.8rem;
   }
 }
+
+
+/* =========================================================
+   TALLER DE TABLEROS — TARJETAS DE SUBIDA LIQUID GLASS
+   ========================================================= */
+.bb-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+
+.bb-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--brand-gold-light);
+  font-size: 1.2rem;
+  margin: 0;
+}
+
+.bb-preview-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+  width: 100%;
+}
+
+.bb-preview-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bb-intro {
+  font-size: 0.82rem;
+  color: var(--label-secondary);
+  text-align: left;
+  margin: 0 0 2px;
+}
+
+.bb-section-label {
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--brand-gold-light);
+  text-transform: uppercase;
+  margin-top: 8px;
+  text-align: left;
+}
+
+.bb-upload-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 13px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.06), rgba(15, 23, 42, 0.65));
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+
+.bb-upload-card:hover {
+  border-color: color-mix(in srgb, var(--bb-accent, #f7dc6f) 55%, rgba(255, 255, 255, 0.2));
+}
+
+.bb-upload-card.has-image {
+  border-color: color-mix(in srgb, var(--bb-accent, #f7dc6f) 70%, rgba(255, 255, 255, 0.25));
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--bb-accent, #f7dc6f) 16%, rgba(20, 24, 42, 0.88)),
+    rgba(12, 16, 28, 0.82)
+  );
+}
+
+.bb-thumb {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--bb-accent, #f7dc6f) 45%, rgba(255, 255, 255, 0.14));
+  background: color-mix(in srgb, var(--bb-accent, #f7dc6f) 14%, rgba(10, 14, 26, 0.9));
+  color: var(--bb-accent, #f7dc6f);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.bb-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.bb-upload-info {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+  text-align: left;
+}
+
+.bb-upload-info strong {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bb-upload-info small {
+  font-size: 0.72rem;
+  color: rgba(203, 213, 225, 0.74);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bb-upload-card.has-image .bb-upload-info small {
+  color: #fef08a;
+}
+
+.bb-upload-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.bb-upload-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  padding: 6px 11px;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.bb-clear-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+
+.bb-clear-btn.hidden {
+  display: none;
+}

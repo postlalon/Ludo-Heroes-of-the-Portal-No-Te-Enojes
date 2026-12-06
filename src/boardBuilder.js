@@ -41,6 +41,39 @@ function drawPentagramWireframe(ctx, cx, cy, r, strokeColor) {
   ctx.restore();
 }
 
+const BB_ICONS = {
+  builder: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>`,
+  bg: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>`,
+  tile: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>`,
+  portal: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg>`,
+  nexus: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 20 12 12 22 4 12 12 2"/><circle cx="12" cy="12" r="2.5"/></svg>`,
+  base: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4v6c0 4.5-3.4 7.8-8 9-4.6-1.2-8-4.5-8-9V7l8-4z"/></svg>`,
+  upload: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>`,
+  guides: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 17 17 7"/></svg>`,
+  download: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`,
+  check: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`,
+};
+
+function renderUploadRow({ attr, key, title, sub, icon, accent = '#f7dc6f' }) {
+  return `
+    <div class="bb-upload-card" data-bb-card="${attr}-${key}" style="--bb-accent:${accent}">
+      <div class="bb-thumb" data-bb-thumb="${attr}-${key}">${icon}</div>
+      <div class="bb-upload-info">
+        <strong>${title}</strong>
+        <small data-bb-status="${attr}-${key}">${sub}</small>
+      </div>
+      <div class="bb-upload-actions">
+        <label class="btn btn-sm bb-upload-btn">
+          ${BB_ICONS.upload}
+          <span data-bb-btn-label="${attr}-${key}">Subir</span>
+          <input type="file" accept="image/*" ${attr}="${key}" hidden />
+        </label>
+        <button type="button" class="btn btn-sm bb-clear-btn hidden" data-bb-clear="${attr}:${key}" title="Quitar imagen" aria-label="Quitar imagen">✕</button>
+      </div>
+    </div>
+  `;
+}
+
 export function openBoardBuilderModal(targetEl, onApplyBoard) {
   const parts = {
     background: null,
@@ -54,62 +87,36 @@ export function openBoardBuilderModal(targetEl, onApplyBoard) {
   targetEl.innerHTML = `
     <div class="modal-overlay">
       <div class="modal-card liquid-glass builder-modal">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;">
-          <h3 class="font-display" style="color:var(--brand-gold-light);font-size:1.2rem;">🛠️ Taller de Tableros</h3>
-          <button class="btn btn-sm" id="bb-close">✕ Cerrar</button>
+        <div class="bb-header-row">
+          <h3 class="font-display bb-title">${BB_ICONS.builder}<span>Taller de Tableros</span></h3>
+          <button class="btn btn-sm" id="bb-close" aria-label="Cerrar">✕</button>
         </div>
 
         <div class="builder-grid">
           <div class="builder-preview-col">
             <canvas id="bb-canvas" width="${CANVAS_SIZE}" height="${CANVAS_SIZE}" class="builder-canvas"></canvas>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;width:100%;">
-              <button class="btn btn-sm" id="bb-toggle-guides">📐 Guías: ON</button>
-              <button class="btn btn-sm" id="bb-download">💾 Descargar PNG</button>
-              <button class="btn btn-primary btn-sm" id="bb-apply">✨ Ensamblar y Usar</button>
+            <div class="bb-preview-actions">
+              <button class="btn btn-sm" id="bb-toggle-guides">${BB_ICONS.guides}<span>Guías: ON</span></button>
+              <button class="btn btn-sm" id="bb-download">${BB_ICONS.download}<span>Descargar PNG</span></button>
+              <button class="btn btn-primary btn-sm" id="bb-apply">${BB_ICONS.check}<span>Ensamblar y Usar</span></button>
             </div>
           </div>
 
           <div class="builder-controls-col">
-            <p style="font-size:0.82rem;color:var(--label-secondary);text-align:left;">
-              Sube tus imágenes por partes: las casillas y portales se duplican automáticamente en todo el tablero y las guías te muestran exactamente dónde cae cada pieza.
+            <p class="bb-intro">
+              Sube tus imágenes por partes: las casillas y portales se duplican automáticamente en todo el tablero.
             </p>
 
-            <div class="builder-slot">
-              <label>🖼️ Fondo general</label>
-              <input type="file" accept="image/*" data-bb-part="background" />
-            </div>
-            <div class="builder-slot">
-              <label>⬜ Casilla normal (se duplica ×56)</label>
-              <input type="file" accept="image/*" data-bb-part="tile" />
-            </div>
-            <div class="builder-slot">
-              <label>🌀 Portal secundario (se duplica ×4)</label>
-              <input type="file" accept="image/*" data-bb-part="portalSub" />
-            </div>
-            <div class="builder-slot">
-              <label>✨ Portal / Nexo Central</label>
-              <input type="file" accept="image/*" data-bb-part="portalCenter" />
-            </div>
+            ${renderUploadRow({ attr: 'data-bb-part', key: 'background', title: 'Fondo general', sub: 'Imagen principal del tablero', icon: BB_ICONS.bg, accent: '#f7dc6f' })}
+            ${renderUploadRow({ attr: 'data-bb-part', key: 'tile', title: 'Casilla normal', sub: 'Se duplica ×56 en el recorrido', icon: BB_ICONS.tile, accent: '#93c5fd' })}
+            ${renderUploadRow({ attr: 'data-bb-part', key: 'portalSub', title: 'Portal secundario', sub: 'Se duplica ×4 en los portales', icon: BB_ICONS.portal, accent: '#67e8f9' })}
+            ${renderUploadRow({ attr: 'data-bb-part', key: 'portalCenter', title: 'Nexo Central', sub: 'Portal del centro del tablero', icon: BB_ICONS.nexus, accent: '#facc15' })}
 
-            <div style="font-size:0.76rem;font-weight:700;color:var(--brand-gold-light);text-transform:uppercase;margin-top:6px;text-align:left;">
-              Santuarios (Bases de esquina)
-            </div>
-            <div class="builder-slot">
-              <label style="color:var(--color-morado-light)">Base Morado (Superior Izq.)</label>
-              <input type="file" accept="image/*" data-bb-base="morado" />
-            </div>
-            <div class="builder-slot">
-              <label style="color:var(--color-amarillo-light)">Base Amarillo (Superior Der.)</label>
-              <input type="file" accept="image/*" data-bb-base="amarillo" />
-            </div>
-            <div class="builder-slot">
-              <label style="color:var(--color-azul-light)">Base Azul (Inferior Izq.)</label>
-              <input type="file" accept="image/*" data-bb-base="azul" />
-            </div>
-            <div class="builder-slot">
-              <label style="color:var(--color-verde-light)">Base Verde (Inferior Der.)</label>
-              <input type="file" accept="image/*" data-bb-base="verde" />
-            </div>
+            <div class="bb-section-label">Santuarios (Bases de esquina)</div>
+            ${renderUploadRow({ attr: 'data-bb-base', key: 'morado', title: 'Base Morado', sub: 'Esquina superior izquierda', icon: BB_ICONS.base, accent: '#c084fc' })}
+            ${renderUploadRow({ attr: 'data-bb-base', key: 'amarillo', title: 'Base Amarillo', sub: 'Esquina superior derecha', icon: BB_ICONS.base, accent: '#facc15' })}
+            ${renderUploadRow({ attr: 'data-bb-base', key: 'azul', title: 'Base Azul', sub: 'Esquina inferior izquierda', icon: BB_ICONS.base, accent: '#60a5fa' })}
+            ${renderUploadRow({ attr: 'data-bb-base', key: 'verde', title: 'Base Verde', sub: 'Esquina inferior derecha', icon: BB_ICONS.base, accent: '#34d399' })}
           </div>
         </div>
       </div>
@@ -257,11 +264,54 @@ export function openBoardBuilderModal(targetEl, onApplyBoard) {
 
   drawBoard(showGuides);
 
+  const defaultIcons = {
+    'data-bb-part-background': BB_ICONS.bg,
+    'data-bb-part-tile': BB_ICONS.tile,
+    'data-bb-part-portalSub': BB_ICONS.portal,
+    'data-bb-part-portalCenter': BB_ICONS.nexus,
+    'data-bb-base-morado': BB_ICONS.base,
+    'data-bb-base-amarillo': BB_ICONS.base,
+    'data-bb-base-azul': BB_ICONS.base,
+    'data-bb-base-verde': BB_ICONS.base,
+  };
+
+  function markCardLoaded(attr, key, img, fileName) {
+    const id = `${attr}-${key}`;
+    const card = targetEl.querySelector(`[data-bb-card="${id}"]`);
+    const thumb = targetEl.querySelector(`[data-bb-thumb="${id}"]`);
+    const status = targetEl.querySelector(`[data-bb-status="${id}"]`);
+    const btnLbl = targetEl.querySelector(`[data-bb-btn-label="${id}"]`);
+    const clrBtn = targetEl.querySelector(`[data-bb-clear="${attr}:${key}"]`);
+    if (card) card.classList.add('has-image');
+    if (thumb) thumb.innerHTML = `<img src="${img.src}" alt="" />`;
+    if (status) status.textContent = `✓ ${fileName}`;
+    if (btnLbl) btnLbl.textContent = 'Cambiar';
+    if (clrBtn) clrBtn.classList.remove('hidden');
+  }
+
+  function markCardCleared(attr, key) {
+    const id = `${attr}-${key}`;
+    const card = targetEl.querySelector(`[data-bb-card="${id}"]`);
+    const thumb = targetEl.querySelector(`[data-bb-thumb="${id}"]`);
+    const status = targetEl.querySelector(`[data-bb-status="${id}"]`);
+    const btnLbl = targetEl.querySelector(`[data-bb-btn-label="${id}"]`);
+    const clrBtn = targetEl.querySelector(`[data-bb-clear="${attr}:${key}"]`);
+    const input = targetEl.querySelector(`[${attr}="${key}"]`);
+    if (card) card.classList.remove('has-image');
+    if (thumb) thumb.innerHTML = defaultIcons[id] || BB_ICONS.bg;
+    if (status) status.textContent = 'Sin imagen';
+    if (btnLbl) btnLbl.textContent = 'Subir';
+    if (clrBtn) clrBtn.classList.add('hidden');
+    if (input) input.value = '';
+  }
+
   document.querySelectorAll('[data-bb-part]').forEach((input) => {
     input.onchange = async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
-      parts[input.dataset.bbPart] = await loadImageFromFile(file);
+      const img = await loadImageFromFile(file);
+      parts[input.dataset.bbPart] = img;
+      markCardLoaded('data-bb-part', input.dataset.bbPart, img, file.name);
       playSound('click');
       drawBoard(showGuides);
     };
@@ -271,7 +321,20 @@ export function openBoardBuilderModal(targetEl, onApplyBoard) {
     input.onchange = async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
-      parts.bases[input.dataset.bbBase] = await loadImageFromFile(file);
+      const img = await loadImageFromFile(file);
+      parts.bases[input.dataset.bbBase] = img;
+      markCardLoaded('data-bb-base', input.dataset.bbBase, img, file.name);
+      playSound('click');
+      drawBoard(showGuides);
+    };
+  });
+
+  targetEl.querySelectorAll('[data-bb-clear]').forEach((btn) => {
+    btn.onclick = () => {
+      const [attr, key] = btn.dataset.bbClear.split(':');
+      if (attr === 'data-bb-part') parts[key] = null;
+      else if (attr === 'data-bb-base') parts.bases[key] = null;
+      markCardCleared(attr, key);
       playSound('click');
       drawBoard(showGuides);
     };
@@ -279,7 +342,8 @@ export function openBoardBuilderModal(targetEl, onApplyBoard) {
 
   document.getElementById('bb-toggle-guides').onclick = (e) => {
     showGuides = !showGuides;
-    e.target.textContent = showGuides ? '📐 Guías: ON' : '📐 Guías: OFF';
+    const span = e.currentTarget.querySelector('span');
+    if (span) span.textContent = showGuides ? 'Guías: ON' : 'Guías: OFF';
     drawBoard(showGuides);
   };
 
