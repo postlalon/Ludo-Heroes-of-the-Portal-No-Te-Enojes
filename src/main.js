@@ -277,7 +277,7 @@ async function generateRoomQr(code, roomMode) {
     }
     const roleParam = roomMode.startsWith('tv') ? 'controller' : 'player';
     app.joinUrl = `${baseUrl}/?room=${code}&role=${roleParam}`;
-    const qrRes = await fetch(`/api/qr?url=${encodeURIComponent(app.joinUrl)}`);
+    const qrRes = await fetch(`${SERVER_URL}/api/qr?url=${encodeURIComponent(app.joinUrl)}`);
     const qrJson = await qrRes.json();
     app.qrDataUrl = qrJson.dataUrl || '';
   } catch {

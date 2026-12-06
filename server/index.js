@@ -42,6 +42,11 @@ function getLanIp() {
   return 'localhost';
 }
 
+app.use((req, res, next) => {
+  res.header('Access-Control-Allow-Origin', '*');
+  next();
+});
+
 app.get('/api/network-info', (req, res) => {
   res.json({
     lanIp: getLanIp(),
