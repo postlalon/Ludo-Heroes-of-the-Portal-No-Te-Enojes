@@ -4,7 +4,7 @@
 
 <br/>
 
-# ✦ Héroes del Portal - No Te Enojes (v2.1.1) ✦
+# ✦ Héroes del Portal - No Te Enojes (v2.2.0) ✦
 ### *Ludo — Heroes of the Portal (Parcheesi, 3D Miniatures & D&D Edition)*
 
 **El clásico No Te Enojes y Parchís reinventado para la era moderna: 35+ Personajes 3D personalizables por ficha, Tablero 2D ↔ 3D, Multijugador Online, Modo TV con Vara Mágica y Taller de Tableros Personalizados.**
@@ -14,7 +14,7 @@
 <p>
   <a href="https://heroesdelportal.netlify.app"><img src="https://img.shields.io/badge/🎮_Jugar_Ahora-Netlify_Live-00C7B7?style=for-the-badge" alt="Jugar Ahora" /></a>
   <a href="https://heroes-del-portal-2.onrender.com"><img src="https://img.shields.io/badge/⚡_Servidor_Realtime-Render-46E3B7?style=for-the-badge" alt="Servidor Render" /></a>
-  <img src="https://img.shields.io/badge/Versión-v2.1.1-D4AF37?style=for-the-badge" alt="v2.1.1" />
+  <img src="https://img.shields.io/badge/Versión-v2.2.0-D4AF37?style=for-the-badge" alt="v2.2.0" />
   <img src="https://img.shields.io/badge/Miniaturas_3D-35+_Héroes-8B5CF6?style=for-the-badge" alt="35+ Miniaturas 3D" />
   <img src="https://img.shields.io/badge/3D_Engine-Three.js-000000?style=for-the-badge&logo=threedotjs" alt="Three.js" />
   <img src="https://img.shields.io/badge/Multiplayer-Socket.IO-010101?style=for-the-badge&logo=socketdotio" alt="Socket.IO" />
