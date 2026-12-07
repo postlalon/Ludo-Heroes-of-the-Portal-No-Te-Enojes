@@ -389,8 +389,10 @@ export class Board3DRenderer {
     });
     // Bases de los 4 colores con aro luminoso sutil en modo vectorial 3D
     const baseRingGeo = new THREE.RingGeometry(0.36, 0.44, 28);
-    Object.entries(BOARD_MAP.bases).forEach(([color, spots]) => {
+    Object.entries(BOARD_MAP.bases).forEach(([color, baseDef]) => {
+      const spots = Array.isArray(baseDef) ? baseDef : baseDef?.slots || [];
       const theme = COLOR_THEMES[color];
+      if (!theme) return;
       const baseRimMat = new THREE.MeshBasicMaterial({
         color: theme.threeLight,
         side: THREE.DoubleSide,

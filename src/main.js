@@ -2236,7 +2236,10 @@ function renderGameModals() {
               <div class="ios-switch ${app.showPawnNumbers ? 'on' : ''}"></div>
             </button>
           </div>
-          <button class="btn btn-danger" id="ig-exit-game" style="width:100%;margin-top:6px;">${t('menu')}</button>
+          <button class="btn btn-danger" id="ig-exit-game" style="width:100%;margin-top:8px;display:inline-flex;align-items:center;justify-content:center;gap:8px;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+            <span>${getLang() === 'es' ? 'Salir de partida' : 'Leave Match'}</span>
+          </button>
         </div>
       </div>
     `;
@@ -2311,34 +2314,62 @@ function renderGameModals() {
     const statsRows = st.playerColors
       .map((c) => {
         const th = COLOR_THEMES[c];
-        const ps = st.stats?.[c] || { stepsMoved: 0, captures: 0, deaths: 0, portalsUsed: 0 };
+        const ps = st.stats?.[c] || { stepsMoved: 0, captures: 0, deaths: 0, portalsUsed: 0, sixesRolled: 0, shieldsBlocked: 0 };
         const isWin = c === st.winner;
         return `
           <tr class="${isWin ? 'victory-row-winner' : ''}">
             <td style="text-align:left;font-weight:700;color:${th.light};">
-              ${isWin ? '👑 ' : ''}${st.playerNames[c]}
+              ${isWin ? '★ ' : ''}${st.playerNames[c]}
             </td>
             <td>${ps.stepsMoved}</td>
             <td>${ps.captures}</td>
             <td>${ps.deaths}</td>
             <td>${ps.portalsUsed}</td>
+            <td>${ps.sixesRolled || 0}</td>
             ${st.modes.codicia ? `<td>${formatCodicia(st.earnings[c] || 0)}</td>` : ''}
           </tr>
         `;
       })
       .join('');
 
+    const vCrownSvg = `<svg class="victory-crown-svg" width="54" height="54" viewBox="0 0 64 64" fill="none">
+      <defs>
+        <linearGradient id="vGold" x1="8" y1="10" x2="56" y2="54" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#fff3b0"/>
+          <stop offset="45%" stop-color="#f7dc6f"/>
+          <stop offset="100%" stop-color="#b7861c"/>
+        </linearGradient>
+      </defs>
+      <path d="M10 46L6 20L21 31L32 12L43 31L58 20L54 46H10Z" fill="url(#vGold)" stroke="#fef9c3" stroke-width="2" stroke-linejoin="round"/>
+      <rect x="10" y="48" width="44" height="6" rx="3" fill="url(#vGold)" stroke="#fef9c3" stroke-width="1.5"/>
+      <circle cx="32" cy="10" r="3.5" fill="#fffbeb"/>
+      <circle cx="6" cy="18" r="2.8" fill="#fef08a"/>
+      <circle cx="58" cy="18" r="2.8" fill="#fef08a"/>
+      <polygon points="32,26 36,34 32,40 28,34" fill="${wt.light}" stroke="#fff" stroke-width="1"/>
+    </svg>`;
+
+    const statIcons = {
+      steps: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="13 17 18 12 13 7"/><polyline points="6 17 11 12 6 7"/></svg>`,
+      captures: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="m13 19 6-6"/><path d="m16 16 4 4"/></svg>`,
+      deaths: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="10" r="7"/><path d="M9 17v3h6v-3"/><circle cx="9.5" cy="10" r="1"/><circle cx="14.5" cy="10" r="1"/></svg>`,
+      portals: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg>`,
+      gold: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M9.5 10c0-1.1 1.1-2 2.5-2s2.5.9 2.5 2-1.1 2-2.5 2-2.5.9-2.5 2 1.1 2 2.5 2 2.5-.9 2.5-2"/></svg>`,
+    };
+
     modalRoot.innerHTML = `
       <div class="modal-overlay victory-overlay" style="--win-hex:${wt.hex};--win-light:${wt.light};--win-glow:${wt.glow};">
         <canvas id="victory-confetti" class="victory-confetti-canvas"></canvas>
-        <div class="modal-card liquid-glass victory-card">
+        <div class="modal-card liquid-glass victory-card victory-pro-card">
+          <div class="victory-rays" aria-hidden="true"></div>
           <div class="victory-crown-burst">
+            <div class="victory-portal-ring outer"></div>
+            <div class="victory-portal-ring inner"></div>
             <div class="victory-halo"></div>
-            <div class="victory-crown-icon">👑</div>
+            <div class="victory-crown-emblem">${vCrownSvg}</div>
           </div>
           <div class="victory-kicker">${t('championKicker')}</div>
-          <h2 class="font-display victory-title" style="color:${wt.light};">¡${winnerName} ${t('winsExcl')}!</h2>
-          <p class="victory-subtitle">${st.turnNumber || 1} turns</p>
+          <h2 class="font-display victory-title victory-title-shimmer">¡${winnerName} ${t('winsExcl')}!</h2>
+          <p class="victory-subtitle">${st.turnNumber || 1} ${getLang() === 'es' ? 'turnos' : 'turns'}</p>
 
           <div class="victory-highlights">
             <div class="victory-stat-pill">
@@ -2363,16 +2394,22 @@ function renderGameModals() {
             </div>
           </div>
 
-          <div class="victory-table-wrap">
+          <button type="button" class="btn btn-sm victory-stats-toggle" id="btn-toggle-victory-stats">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+            <span>${getLang() === 'es' ? 'Ver estadísticas' : 'View Stats'}</span>
+          </button>
+
+          <div class="victory-table-wrap hidden" id="victory-table-wrap">
             <table class="victory-stats-table">
               <thead>
                 <tr>
                   <th style="text-align:left;">${t('playerCol')}</th>
-                  <th>👣</th>
-                  <th>⚔️</th>
-                  <th>💀</th>
-                  <th>🌀</th>
-                  ${st.modes.codicia ? '<th>💰</th>' : ''}
+                  <th title="${t('statSteps')}">${statIcons.steps}</th>
+                  <th title="${t('statCaptures')}">${statIcons.captures}</th>
+                  <th title="${t('statDeaths')}">${statIcons.deaths}</th>
+                  <th title="${t('statPortals')}">${statIcons.portals}</th>
+                  <th title="${t('statSixes')}">6s</th>
+                  ${st.modes.codicia ? `<th title="Codicia">${statIcons.gold}</th>` : ''}
                 </tr>
               </thead>
               <tbody>${statsRows}</tbody>
@@ -2381,48 +2418,110 @@ function renderGameModals() {
 
           <div class="victory-actions">
             <button class="btn" id="btn-share-victory">${t('shareVictory')}</button>
-            <button class="neu-btn" id="btn-play-again">${t('playAgain')}</button>
+            <button class="btn btn-primary" id="btn-play-again">${t('playAgain')}</button>
           </div>
         </div>
       </div>
     `;
 
-    // Animación de confeti dorado + color del ganador
+    // Animación pro: explosión radial de chispas arcanas + cintas doradas + fuego artificial en bucle
     const canvas = document.getElementById('victory-confetti');
     if (canvas) {
       const ctx2d = canvas.getContext('2d');
       canvas.width = window.innerWidth;
       canvas.height = window.innerHeight;
-      const palette = ['#f7dc6f', '#f1c40f', wt.hex, wt.light, '#ffffff', '#34d399'];
-      const particles = Array.from({ length: 110 }, () => ({
+      const cx = canvas.width / 2;
+      const cy = canvas.height / 2;
+      const palette = ['#fef08a', '#f7dc6f', '#d4af37', wt.hex, wt.light, '#ffffff'];
+
+      // 1. Explosión radial inicial desde el centro
+      const sparks = [];
+      const spawnBurst = (bx, by, count) => {
+        for (let i = 0; i < count; i++) {
+          const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.25;
+          const speed = 2.6 + Math.random() * 7.4;
+          sparks.push({
+            x: bx,
+            y: by,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 1.4,
+            size: 2.2 + Math.random() * 3.8,
+            alpha: 1,
+            decay: 0.011 + Math.random() * 0.012,
+            color: palette[Math.floor(Math.random() * palette.length)],
+          });
+        }
+      };
+      spawnBurst(cx, cy, 75);
+
+      // 2. Cintas doradas flotantes + partículas arcanas ascendentes
+      const ribbons = Array.from({ length: 85 }, () => ({
         x: Math.random() * canvas.width,
-        y: Math.random() * -canvas.height,
-        w: 6 + Math.random() * 8,
-        h: 4 + Math.random() * 6,
-        vx: (Math.random() - 0.5) * 2.4,
-        vy: 2.2 + Math.random() * 3.8,
+        y: Math.random() * -canvas.height * 0.8,
+        w: 5 + Math.random() * 7,
+        h: 10 + Math.random() * 10,
+        vx: (Math.random() - 0.5) * 1.8,
+        vy: 1.6 + Math.random() * 2.8,
         rot: Math.random() * Math.PI * 2,
-        vrot: (Math.random() - 0.5) * 0.16,
+        vrot: (Math.random() - 0.5) * 0.14,
+        wobble: Math.random() * Math.PI * 2,
         color: palette[Math.floor(Math.random() * palette.length)],
       }));
+
+      let frame = 0;
       let confettiRaf = null;
       const drawConfetti = () => {
         if (!document.getElementById('victory-confetti')) {
           cancelAnimationFrame(confettiRaf);
           return;
         }
+        frame++;
         ctx2d.clearRect(0, 0, canvas.width, canvas.height);
-        for (const p of particles) {
-          p.x += p.vx;
+
+        // Estallidos periódicos a los lados
+        if (frame % 95 === 0) {
+          spawnBurst(
+            canvas.width * (0.18 + Math.random() * 0.64),
+            canvas.height * (0.16 + Math.random() * 0.34),
+            36
+          );
+        }
+
+        for (let i = sparks.length - 1; i >= 0; i--) {
+          const s = sparks[i];
+          s.x += s.vx;
+          s.y += s.vy;
+          s.vx *= 0.985;
+          s.vy = s.vy * 0.985 + 0.09;
+          s.alpha -= s.decay;
+          if (s.alpha <= 0) {
+            sparks.splice(i, 1);
+            continue;
+          }
+          ctx2d.save();
+          ctx2d.globalAlpha = s.alpha;
+          ctx2d.fillStyle = s.color;
+          ctx2d.shadowColor = s.color;
+          ctx2d.shadowBlur = 10;
+          ctx2d.beginPath();
+          ctx2d.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+          ctx2d.fill();
+          ctx2d.restore();
+        }
+
+        for (const p of ribbons) {
+          p.wobble += 0.06;
+          p.x += p.vx + Math.sin(p.wobble) * 0.7;
           p.y += p.vy;
           p.rot += p.vrot;
-          if (p.y > canvas.height + 20) {
-            p.y = -20;
+          if (p.y > canvas.height + 24) {
+            p.y = -24;
             p.x = Math.random() * canvas.width;
           }
           ctx2d.save();
           ctx2d.translate(p.x, p.y);
           ctx2d.rotate(p.rot);
+          ctx2d.scale(Math.cos(p.wobble), 1);
           ctx2d.fillStyle = p.color;
           ctx2d.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
           ctx2d.restore();
@@ -2431,6 +2530,19 @@ function renderGameModals() {
       };
       drawConfetti();
     }
+
+    document.getElementById('btn-toggle-victory-stats')?.addEventListener('click', (e) => {
+      playSound('click');
+      const wrap = document.getElementById('victory-table-wrap');
+      if (!wrap) return;
+      const isHidden = wrap.classList.toggle('hidden');
+      const span = e.currentTarget.querySelector('span');
+      if (span) {
+        span.textContent = isHidden
+          ? getLang() === 'es' ? 'Ver estadísticas' : 'View Stats'
+          : getLang() === 'es' ? 'Ocultar estadísticas' : 'Hide Stats';
+      }
+    });
 
     document.getElementById('btn-share-victory').onclick = async () => {
       const shareText = `👑 ¡${winnerName} ganó en Héroes del Portal - No Te Enojes!\n👣 ${wStats.stepsMoved} casillas • ⚔️ ${wStats.captures} capturas • 💀 ${wStats.deaths} muertes • 🌀 ${wStats.portalsUsed} portales\n🎮 Juega gratis: https://heroesdelportal.netlify.app`;
@@ -2458,14 +2570,28 @@ function renderGameModals() {
 
   if (canControlCurrentTurn() && st.pendingDecision) {
     const d = st.pendingDecision;
+    const stripEmoji = (txt) => String(txt || '').replace(/^[\p{Extended_Pictographic}\uFE0F\s]+/u, '').trim();
+    const DEC_ICONS = {
+      portal: `<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><path d="M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg>`,
+      goal: `<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18L2 8l6 4 4-7 4 7 6-4-2 10H4z"/><line x1="4" y1="21" x2="20" y2="21"/></svg>`,
+      strategic: `<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M12 22v-8.3a4 4 0 0 0-1.172-2.872L3 3"/><path d="m15 9 6-6"/></svg>`,
+      enter: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>`,
+      forward: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>`,
+      crownSm: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18L2 8l6 4 4-7 4 7 6-4-2 10H4z"/></svg>`,
+      splitSm: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M12 22v-8.3a4 4 0 0 0-1.172-2.872L3 3"/><path d="m15 9 6-6"/></svg>`,
+    };
+
     if (d.type === 'strategic') {
       modalRoot.innerHTML = `
         <div class="modal-overlay">
-          <div class="modal-card liquid-glass">
-            <h3 class="font-display">${t('strategicTitle')}</h3>
-            <p style="color:var(--label-secondary)">${t('strategicSub')}</p>
-            <button class="btn btn-primary" id="dec-normal">${d.normalMove}</button>
-            <button class="btn" id="dec-split">${d.split1} + ${d.split2}</button>
+          <div class="modal-card liquid-glass decision-card" style="--dec-accent:#f7dc6f;">
+            <div class="decision-emblem">${DEC_ICONS.strategic}</div>
+            <h3 class="font-display decision-title">${stripEmoji(t('strategicTitle'))}</h3>
+            <p class="decision-sub">${t('strategicSub')}</p>
+            <div class="decision-actions">
+              <button class="btn btn-primary decision-btn" id="dec-normal">${DEC_ICONS.forward}<span>${d.normalMove}</span></button>
+              <button class="btn decision-btn" id="dec-split">${DEC_ICONS.splitSm}<span>${d.split1} + ${d.split2}</span></button>
+            </div>
           </div>
         </div>
       `;
@@ -2476,11 +2602,14 @@ function renderGameModals() {
     if (d.type === 'portal') {
       modalRoot.innerHTML = `
         <div class="modal-overlay">
-          <div class="modal-card liquid-glass">
-            <h3 class="font-display">${t('portalTitle')}</h3>
-            <p style="color:var(--label-secondary)">${t('portalSub')}</p>
-            <button class="btn btn-primary" id="dec-portal-yes">${t('enterPortalBtn')}</button>
-            <button class="btn" id="dec-portal-no">${t('skipPortalBtn')}</button>
+          <div class="modal-card liquid-glass decision-card" style="--dec-accent:#22d3ee;">
+            <div class="decision-emblem is-portal">${DEC_ICONS.portal}</div>
+            <h3 class="font-display decision-title">${stripEmoji(t('portalTitle'))}</h3>
+            <p class="decision-sub">${t('portalSub')}</p>
+            <div class="decision-actions">
+              <button class="btn btn-primary decision-btn" id="dec-portal-yes">${DEC_ICONS.enter}<span>${stripEmoji(t('enterPortalBtn'))}</span></button>
+              <button class="btn decision-btn" id="dec-portal-no">${DEC_ICONS.forward}<span>${stripEmoji(t('skipPortalBtn'))}</span></button>
+            </div>
           </div>
         </div>
       `;
@@ -2491,11 +2620,14 @@ function renderGameModals() {
     if (d.type === 'entry') {
       modalRoot.innerHTML = `
         <div class="modal-overlay">
-          <div class="modal-card liquid-glass">
-            <h3 class="font-display">${t('entryTitle')}</h3>
-            <p style="color:var(--label-secondary)">${t('entrySub')} (${d.remainingSteps})</p>
-            <button class="btn btn-primary" id="dec-entry-yes">${t('enterFinalBtn')}</button>
-            <button class="btn" id="dec-entry-no">${t('keepGoingBtn')}</button>
+          <div class="modal-card liquid-glass decision-card" style="--dec-accent:#f7dc6f;">
+            <div class="decision-emblem">${DEC_ICONS.goal}</div>
+            <h3 class="font-display decision-title">${stripEmoji(t('entryTitle'))}</h3>
+            <p class="decision-sub">${t('entrySub')} (${d.remainingSteps})</p>
+            <div class="decision-actions">
+              <button class="btn btn-primary decision-btn" id="dec-entry-yes">${DEC_ICONS.crownSm}<span>${stripEmoji(t('enterFinalBtn'))}</span></button>
+              <button class="btn decision-btn" id="dec-entry-no">${DEC_ICONS.forward}<span>${stripEmoji(t('keepGoingBtn'))}</span></button>
+            </div>
           </div>
         </div>
       `;
