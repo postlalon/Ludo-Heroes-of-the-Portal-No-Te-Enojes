@@ -15,6 +15,7 @@
   <a href="https://heroesdelportal.netlify.app"><img src="https://img.shields.io/badge/🎮_Jugar_Ahora-Netlify_Live-00C7B7?style=for-the-badge" alt="Jugar Ahora" /></a>
   <a href="https://heroes-del-portal-2.onrender.com"><img src="https://img.shields.io/badge/⚡_Servidor_Realtime-Render-46E3B7?style=for-the-badge" alt="Servidor Render" /></a>
   <img src="https://img.shields.io/badge/Versión-v2.3.0-D4AF37?style=for-the-badge" alt="v2.3.0" />
+  <img src="https://img.shields.io/badge/Estreno-2026-10B981?style=for-the-badge" alt="Estreno 2026" />
   <img src="https://img.shields.io/badge/Miniaturas_3D-35+_Héroes-8B5CF6?style=for-the-badge" alt="35+ Miniaturas 3D" />
   <img src="https://img.shields.io/badge/3D_Engine-Three.js-000000?style=for-the-badge&logo=threedotjs" alt="Three.js" />
   <img src="https://img.shields.io/badge/Multiplayer-Socket.IO-010101?style=for-the-badge&logo=socketdotio" alt="Socket.IO" />
@@ -223,12 +224,13 @@ Coloca tus imágenes PNG circulares en `public/assets/pawns/` con los nombres `m
 
 ## 🌍 About / Acerca del Proyecto (English & Español)
 
-**Ludo — Heroes of the Portal (*No Te Enojes / Parchís 3D*)** is a free browser-based multiplayer board game combining classic Ludo/Parcheesi rules with tabletop RPG miniatures and party-game TV controls. Play instantly on desktop, mobile (PWA), or cast to a Smart TV and use your phone as a gyroscope Magic Wand or Touch Scepter.
+**Ludo — Heroes of the Portal (*No Te Enojes / Parchís 3D*)** is a free browser-based multiplayer board game **launched in 2026** (*estrenado en **2026***), combining classic Ludo/Parcheesi rules with tabletop RPG miniatures and party-game TV controls. Play instantly on desktop, mobile (PWA), or cast to a Smart TV and use your phone as a gyroscope Magic Wand or Touch Scepter.
 
+- **Estreno / Release:** 2026 (Edición Héroes del Portal v2.0 – v2.3)
 - **Keywords / Búsquedas:** `No Te Enojes online gratis`, `Parchís 3D multijugador`, `Ludo 3D Three.js`, `Socket.IO multiplayer board game`, `D&D Ludo`, `Smart TV party game phone controller`, `PWA board game`, `GLB 3D miniatures`.
 
 ---
 
 <div align="center">
-  <p>Hecho con ✨ por <a href="https://eduardoherrero2026resumen.netlify.app"><strong>Eduardo Herrero (@postlalon)</strong></a> • Si te gustó el proyecto, ¡dale una ⭐ en GitHub!</p>
+  <p>Hecho con ✨ en 2026 por <a href="https://eduardoherrero2026resumen.netlify.app"><strong>Eduardo Herrero (@postlalon)</strong></a> • Si te gustó el proyecto, ¡dale una ⭐ en GitHub!</p>
 </div>
