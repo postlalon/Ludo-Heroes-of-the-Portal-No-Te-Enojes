@@ -374,8 +374,21 @@ export function getPawnModelId(playerModels, color, pawnIndex) {
   return cfg?.modelId || 'classic';
 }
 
-export function getPawnCharacterName(playerModels, color, pawnIndex) {
+export function getPawnCharacterName(playerModels, color, pawnIndex, totalPawns = 0) {
   const modelId = getPawnModelId(playerModels, color, pawnIndex);
-  if (modelId === 'classic') return 'Reliquia Clásica';
-  return MINIATURE_NAME_MAP.get(modelId) || modelId;
+  const baseName = modelId === 'classic' ? 'Reliquia Clásica' : MINIATURE_NAME_MAP.get(modelId) || modelId;
+  if (totalPawns > 1) {
+    let sameCount = 0;
+    let occurrence = 0;
+    for (let i = 0; i < totalPawns; i++) {
+      if (getPawnModelId(playerModels, color, i) === modelId) {
+        sameCount += 1;
+        if (i === pawnIndex) occurrence = sameCount;
+      }
+    }
+    if (sameCount > 1 && occurrence > 0) {
+      return `${baseName} ${occurrence}`;
+    }
+  }
+  return baseName;
 }

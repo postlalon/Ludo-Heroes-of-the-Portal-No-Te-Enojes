@@ -1002,7 +1002,12 @@ export class Board3DRenderer {
       if (mCfg) {
         this.ensurePawnMiniature(entry, pawn, mCfg);
       }
-      const charName = getPawnCharacterName(state.playerModels, pawn.color, pawn.index);
+      const charName = getPawnCharacterName(
+        state.playerModels,
+        pawn.color,
+        pawn.index,
+        state.numPawnsPerPlayer
+      );
       const modelId = getPawnModelId(state.playerModels, pawn.color, pawn.index);
       this.ensurePawnNameSprite(entry, pawn, charName, modelId === 'classic');
       const nameSprite = entry.mesh.getObjectByName('charNameSprite');

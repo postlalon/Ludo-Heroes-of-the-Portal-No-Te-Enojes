@@ -475,7 +475,12 @@ function buildPawnHints(state, movablePawns, numeroDado) {
   const hints = {};
   const nexusFull = isNexusFull(state);
   for (const pawn of movablePawns) {
-    const characterName = getPawnCharacterName(state.playerModels, pawn.color, pawn.index);
+    const characterName = getPawnCharacterName(
+      state.playerModels,
+      pawn.color,
+      pawn.index,
+      state.numPawnsPerPlayer
+    );
     const label2d = `Ficha #${pawn.index + 1}`;
     const label = characterName;
     let detail = '';
@@ -756,7 +761,12 @@ export function activateShield(state, pawnId) {
   }
   state.shieldedPawnId = pawn.id;
   events.push({ type: 'shield_activated', color, pawnId: pawn.id });
-  const pawnName = getPawnCharacterName(state.playerModels, pawn.color, pawn.index);
+  const pawnName = getPawnCharacterName(
+    state.playerModels,
+    pawn.color,
+    pawn.index,
+    state.numPawnsPerPlayer
+  );
   state.lastMessage = { main: '🛡️ Escudo Activado', sub: `${pawnName} protegido`, type: 'ability' };
   return { state, events };
 }
