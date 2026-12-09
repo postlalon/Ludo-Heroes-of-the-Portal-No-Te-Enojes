@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { BOARD_MAP, COLOR_THEMES, ORIGINAL_ASSETS, getPawnCoords } from '../../shared/boardData.js';
-import { MINIATURE_CATALOG } from '../../shared/modelsCatalog.js';
+import { MINIATURE_CATALOG, getPawnCharacterName, getPawnModelId } from '../../shared/modelsCatalog.js';
 
 const MINIATURE_MAP = new Map(MINIATURE_CATALOG.map((m) => [m.id, m]));
 
@@ -186,6 +186,7 @@ export class Board3DRenderer {
 
     this.pawnTextures = new Map();
     this.pawnMeshes = new Map();
+    this.labelTextureCache = new Map();
     this.portalRings = [];
     this.energyBeams = [];
     this.sparkSystems = [];
@@ -937,6 +938,11 @@ export class Board3DRenderer {
       if (mCfg) {
         this.ensurePawnMiniature(entry, pawn, mCfg);
       }
+      const charName = getPawnCharacterName(state.playerModels, pawn.color, pawn.index);
+      const modelId = getPawnModelId(state.playerModels, pawn.color, pawn.index);
+      this.ensurePawnNameSprite(entry, pawn, charName, modelId === 'classic');
+      const nameSprite = entry.mesh.getObjectByName('charNameSprite');
+      if (nameSprite) nameSprite.visible = this.movableIds.has(pawn.id);
     }
 
     for (const [id, entry] of this.pawnMeshes.entries()) {
@@ -1245,6 +1251,83 @@ export class Board3DRenderer {
     }
   }
 
+  getCharacterLabelTexture(name, hexColor = '#f7dc6f') {
+    const key = `${name}:${hexColor}`;
+    if (this.labelTextureCache.has(key)) {
+      return this.labelTextureCache.get(key);
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+
+    ctx.clearRect(0, 0, 256, 64);
+    const padX = 10;
+    const padY = 10;
+    const w = 256 - padX * 2;
+    const h = 64 - padY * 2;
+    const r = 18;
+
+    ctx.beginPath();
+    ctx.moveTo(padX + r, padY);
+    ctx.lineTo(padX + w - r, padY);
+    ctx.quadraticCurveTo(padX + w, padY, padX + w, padY + r);
+    ctx.lineTo(padX + w, padY + h - r);
+    ctx.quadraticCurveTo(padX + w, padY + h, padX + w - r, padY + h);
+    ctx.lineTo(padX + r, padY + h);
+    ctx.quadraticCurveTo(padX, padY + h, padX, padY + h - r);
+    ctx.lineTo(padX, padY + r);
+    ctx.quadraticCurveTo(padX, padY, padX + r, padY);
+    ctx.closePath();
+
+    ctx.fillStyle = 'rgba(15, 18, 28, 0.86)';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = hexColor;
+    ctx.stroke();
+
+    const clean = name.length > 16 ? `${name.slice(0, 15)}…` : name;
+    ctx.font = '700 22px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(clean, 128, 33);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    this.labelTextureCache.set(key, tex);
+    return tex;
+  }
+
+  ensurePawnNameSprite(entry, pawn, characterName, isClassic) {
+    const key = `${characterName}:${pawn.color}:${isClassic ? 1 : 0}`;
+    if (entry.labelKey === key) return;
+    entry.labelKey = key;
+
+    const old = entry.mesh.getObjectByName('charNameSprite');
+    if (old) {
+      entry.mesh.remove(old);
+      old.material?.dispose();
+    }
+
+    const theme = COLOR_THEMES[pawn.color] || COLOR_THEMES.amarillo;
+    const tex = this.getCharacterLabelTexture(characterName, theme.light || theme.hex);
+    const sprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: tex,
+        transparent: true,
+        depthTest: false,
+      })
+    );
+    sprite.name = 'charNameSprite';
+    sprite.renderOrder = 20;
+    sprite.position.set(0, isClassic ? 1.38 : 1.72, 0);
+    sprite.scale.set(1.65, 0.42, 1);
+    sprite.visible = false;
+    entry.mesh.add(sprite);
+  }
+
   ensurePawnMiniature(entry, pawn, modelCfg) {
     const modelId = (Array.isArray(modelCfg?.perPawn) && modelCfg.perPawn[pawn.index]) || modelCfg?.modelId || 'classic';
     const meta = MINIATURE_MAP.get(modelId);
@@ -1436,6 +1519,10 @@ export class Board3DRenderer {
     this.resizeObserver?.disconnect();
     this.renderer.domElement.removeEventListener('pointerdown', this.onPointerDown);
     this.renderer.domElement.removeEventListener('pointerup', this.onPointerUp);
+    for (const tex of this.labelTextureCache.values()) {
+      tex.dispose();
+    }
+    this.labelTextureCache.clear();
     this.controls.dispose();
     this.renderer.dispose();
     this.container.innerHTML = '';

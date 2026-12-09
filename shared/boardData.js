@@ -244,7 +244,8 @@ export function getPawnCoords(pawn) {
   }
   if (pawn.state === 'final' || pawn.state === 'finished') {
     const fp = BOARD_MAP.finalPaths[pawn.color];
-    return fp[Math.min(pawn.pathIndex, fp.length - 1)];
+    const safeIdx = Math.max(0, Math.min(pawn.pathIndex, fp.length - 1));
+    return fp[safeIdx];
   }
   return BOARD_MAP.portalGeneral;
 }

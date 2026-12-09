@@ -525,7 +525,7 @@ export function openHeroArmoryModal({
       const mId = draft.perPawn[i] || draft.modelId;
       html += `
         <button type="button" class="armory-slot-btn ${activeSlot === i ? 'active' : ''}" data-slot="${i}">
-          <span class="slot-num">Ficha ${i + 1}</span>
+          <span class="slot-num">${iconOf(mId)}</span>
           <span class="slot-hero">${nameOf(mId)}</span>
         </button>
       `;
@@ -587,7 +587,7 @@ export function openHeroArmoryModal({
           usedSlots.length === numPawns
             ? 'Todas'
             : usedSlots.length > 0
-              ? `F${usedSlots.join(',')}`
+              ? usedSlots.length > 1 ? `×${usedSlots.length}` : '✓'
               : '';
         return `
           <button type="button" class="armory-hero-card ${isSelected ? 'selected' : ''}" data-model="${item.id}">

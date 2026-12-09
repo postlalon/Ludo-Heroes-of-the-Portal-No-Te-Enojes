@@ -363,3 +363,19 @@ export const MINIATURE_CATALOG = [
     defaultPaint: 'tint',
   },
 ];
+
+const MINIATURE_NAME_MAP = new Map(MINIATURE_CATALOG.map((m) => [m.id, m.name]));
+
+export function getPawnModelId(playerModels, color, pawnIndex) {
+  const cfg = playerModels?.[color];
+  if (Array.isArray(cfg?.perPawn) && cfg.perPawn[pawnIndex]) {
+    return cfg.perPawn[pawnIndex];
+  }
+  return cfg?.modelId || 'classic';
+}
+
+export function getPawnCharacterName(playerModels, color, pawnIndex) {
+  const modelId = getPawnModelId(playerModels, color, pawnIndex);
+  if (modelId === 'classic') return 'Reliquia Clásica';
+  return MINIATURE_NAME_MAP.get(modelId) || modelId;
+}

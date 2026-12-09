@@ -46,6 +46,40 @@ import {
 } from './i18n.js';
 import { Board2DRenderer } from './renderers/board2d.js';
 import { Board3DRenderer } from './renderers/board3d.js';
+import {
+  getOrCreateClientId,
+  listAllSavedMatches,
+  countSavedMatches,
+  saveLocalMatch,
+  saveOnlineMatch,
+  deleteSavedMatch,
+  listNotifications,
+  getUnreadNotificationCount,
+  upsertNotification,
+  markAllNotificationsRead,
+  markPaymentPaid,
+  updateRematchNotificationStatus,
+  deleteNotification,
+  clearReadNotifications,
+  loadBankProfile,
+  saveBankProfile,
+  clearBankProfile,
+} from './storage/savedMatches.js';
+import {
+  escapeHtml,
+  showToast,
+  getCustomParamWarnings,
+  renderCustomParamBannerHTML,
+  renderColorSelectorHTML,
+  renderPublicRoomsViewHTML,
+  renderMidGameColorPickerModal,
+  renderPauseModal,
+  renderSavedMatchesModal,
+} from './components/roomFlowModals.js';
+import {
+  renderCodiciaPaymentFormModal,
+  renderNotificationsModal,
+} from './components/notificationsModals.js';
 
 const appEl = document.getElementById('app');
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || '';
@@ -165,12 +199,24 @@ const ICONS = {
   view3d: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="tb-icon-svg"><path d="M12 2.5 3.5 7.2v9.6L12 21.5l8.5-4.7V7.2L12 2.5z"/><path d="M3.5 7.2 12 12l8.5-4.8"/><path d="M12 12v9.5"/></svg>`,
   // Vista 2D (plano / capas)
   view2d: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="tb-icon-svg"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M3.5 12h17M12 3.5v17"/></svg>`,
+  // Pausa
+  pause: `<svg viewBox="0 0 24 24" fill="currentColor" class="tb-icon-svg"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>`,
+  // Campana notificaciones
+  bell: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>`,
 };
 
 // --- ESTADO GLOBAL ---
 const app = {
   screen: 'home', // 'home' | 'local-setup' | 'lobby' | 'game' | 'controller'
   homeTab: 'inicio', // 'inicio' | 'online' | 'tv' | 'ajustes'
+  onlineSubTab: 'create', // 'create' | 'public'
+  onlineCreateVisibility: 'private', // 'private' | 'public'
+  onlineCreateRoomName: '',
+  publicRooms: [],
+  publicRoomsFilter: 'all',
+  publicRoomsLoading: false,
+  publicRoomsSubscribed: false,
+  clientId: getOrCreateClientId(),
   transport: 'local',
   role: 'player',
   viewMode: loadSavedViewMode(),
@@ -181,6 +227,9 @@ const app = {
   mySocketId: null,
   room: null,
   gameState: null,
+  localPaused: false,
+  pendingColorPick: null,
+  lastRecordedMatchId: null,
   localConfig: {
     numPlayers: 4,
     playerColors: [...PLAYER_COLORS],
@@ -209,9 +258,13 @@ const app = {
   showBoardModal: false,
   showQuickJoinModal: false,
   showSettingsModal: false,
+  showSavedMatchesModal: false,
+  showNotificationsModal: false,
+  showCodiciaPayModal: false,
   shakeEnabled: loadSavedShake(),
   lastShakeAt: 0,
   pointerMode: 'off', // 'off' | 'wand' (Vara Mágica giroscopio) | 'scepter' (Cetro Táctil deslizar)
+  wandHasSensorData: false,
   wiiPos: { x: 50, y: 50 },
   wiiPrevPos: { x: 50, y: 50, t: 0 },
   wiiCalib: null,
@@ -285,16 +338,153 @@ function getBoardSkinName() {
 }
 
 // --- SOCKET.IO ---
+function isMeHost(room = app.room) {
+  if (!room || !app.mySocketId) return false;
+  return app.mySocketId === room.hostSocketId || app.role === 'tv';
+}
+
+function updateHomeNotifBadge() {
+  const badge = document.getElementById('home-notif-badge');
+  if (!badge) return;
+  const count = getUnreadNotificationCount();
+  badge.textContent = count > 9 ? '9+' : String(count);
+  badge.classList.toggle('hidden', count === 0);
+}
+
+function recordFinishedOnlineMatch(room) {
+  if (!room || !room.gameState?.winner || !room.matchId) return;
+  if (app.lastRecordedMatchId === room.matchId) return;
+  app.lastRecordedMatchId = room.matchId;
+
+  const st = room.gameState;
+  const winner = st.winner;
+  const myColor = getMyAssignedColor();
+  const activeModes = Object.entries(st.modes || {})
+    .filter(([, v]) => Boolean(v))
+    .map(([k]) => k);
+
+  upsertNotification({
+    id: `summary-${room.matchId}`,
+    type: 'match_summary',
+    matchId: room.matchId,
+    roomCode: room.code,
+    createdAt: Date.now(),
+    read: true,
+    winnerName: st.playerNames?.[winner] || winner,
+    winnerColor: winner,
+    myColor,
+    modesSummary: activeModes.join(', '),
+    pawnValue: st.modes?.codicia ? st.pawnValue : null,
+    rematchContext: room.rematchContext || null,
+  });
+}
+
+function syncPublicRoomsSubscription(shouldSub) {
+  if (shouldSub) {
+    const socket = ensureSocket();
+    if (!app.publicRoomsSubscribed) {
+      app.publicRoomsSubscribed = true;
+      app.publicRoomsLoading = true;
+      socket.emit('rooms:subscribePublic', null, (res) => {
+        app.publicRoomsLoading = false;
+        if (res?.ok && Array.isArray(res.rooms)) {
+          app.publicRooms = res.rooms;
+          if (app.screen === 'home' && app.homeTab === 'online' && app.onlineSubTab === 'public') {
+            render();
+          }
+        }
+      });
+    }
+  } else if (app.publicRoomsSubscribed && app.socket) {
+    app.publicRoomsSubscribed = false;
+    app.socket.emit('rooms:unsubscribePublic');
+  }
+}
+
 function ensureSocket() {
   if (app.socket) return app.socket;
   app.socket = io(SERVER_URL || undefined, { transports: ['websocket', 'polling'] });
   app.socket.on('connect', () => {
     app.mySocketId = app.socket.id;
+    app.socket.emit('client:register', {
+      clientId: app.clientId,
+      playerName: app.playerName,
+    });
+    if (app.publicRoomsSubscribed) {
+      app.socket.emit('rooms:subscribePublic');
+    }
   });
+
+  app.socket.on('rooms:publicList', (list) => {
+    app.publicRooms = Array.isArray(list) ? list : [];
+    app.publicRoomsLoading = false;
+    if (app.screen === 'home' && app.homeTab === 'online' && app.onlineSubTab === 'public') {
+      render();
+    }
+  });
+
+  app.socket.on('inbox:push', (item) => {
+    if (!item) return;
+    upsertNotification(item);
+    playSound('level_up');
+    if (item.type === 'codicia_payment') {
+      showToast(`💸 Cobro de ${item.winnerName}: $${item.amountOwed} (ver Notificaciones)`, 'info', 4500);
+    } else if (item.type === 'rematch_invite') {
+      showToast(`⚔️ ${item.fromName} te invita a una revancha (Sala ${item.roomCode})`, 'success', 4800);
+    }
+    if (app.screen === 'home') {
+      updateHomeNotifBadge();
+      if (app.showNotificationsModal) {
+        renderHomeModal('notifications');
+      }
+    }
+  });
+
+  app.socket.on('room:savedClosed', ({ by, code } = {}) => {
+    showToast(`💾 ${by || 'El anfitrión'} guardó la partida ${code || ''} para después.`, 'info', 4800);
+    destroyRenderers();
+    app.room = null;
+    app.gameState = null;
+    app.pendingColorPick = null;
+    app.showCodiciaPayModal = false;
+    app.screen = 'home';
+    app.homeTab = 'inicio';
+    render();
+  });
+
+  app.socket.on('room:notice', ({ message, variant } = {}) => {
+    if (message) showToast(message, variant || 'info');
+  });
+
   app.socket.on('room:update', ({ room, events = [] }) => {
     app.room = room;
     app.gameState = room.gameState;
     handleEventsAudioAndFX(events);
+
+    for (const ev of events) {
+      if (ev.type === 'host_changed') {
+        showToast(`👑 ${ev.newHostName || 'Otro jugador'} es ahora el anfitrión.`, 'info', 3600);
+      } else if (ev.type === 'custom_param_alert') {
+        const valTxt = ev.uses === -1 ? '∞' : ev.uses;
+        showToast(
+          `⚠️ ${ev.actorName || ev.color} modificó ${ev.abilityName} a ${valTxt} (normal: ${ev.defaultUses})`,
+          'danger',
+          4400
+        );
+      } else if (ev.type === 'game_paused') {
+        showToast(`⏸ Partida pausada por ${ev.by || 'el anfitrión'}`, 'info', 2800);
+      } else if (ev.type === 'game_resumed') {
+        showToast(`▶ Partida reanudada`, 'success', 2400);
+      }
+    }
+
+    if (room.gameState?.winner) {
+      recordFinishedOnlineMatch(room);
+    }
+
+    if (app.pendingColorPick) {
+      app.pendingColorPick.room = room;
+    }
 
     if (app.role === 'controller') {
       app.screen = 'controller';
@@ -302,7 +492,7 @@ function ensureSocket() {
       return;
     }
 
-    if (room.status === 'playing') {
+    if (room.status === 'playing' || room.status === 'paused') {
       if (app.screen !== 'game') {
         app.screen = 'game';
         app.gameShellMounted = false;
@@ -350,6 +540,9 @@ function ensureSocket() {
       document.body.appendChild(cursor);
       app.tvCursorCurrent.x = x;
       app.tvCursorCurrent.y = y;
+      const initPx = (x / 100) * window.innerWidth;
+      const initPy = (y / 100) * window.innerHeight;
+      cursor.style.transform = `translate3d(${initPx}px, ${initPy}px, 0)`;
     }
     const theme = COLOR_THEMES[color] || COLOR_THEMES.amarillo;
     cursor.style.setProperty('--wii-color', theme.light);
@@ -375,7 +568,8 @@ function ensureSocket() {
     const opts = { bubbles: true, cancelable: true, clientX: px, clientY: py, pointerId: 1 };
     el.dispatchEvent(new PointerEvent('pointerdown', opts));
     el.dispatchEvent(new PointerEvent('pointerup', opts));
-    if (typeof el.click === 'function') el.click();
+    const clickTarget = el.closest?.('button, a, [role="button"], .b2d-pawn, input, select') || el;
+    if (typeof clickTarget.click === 'function') clickTarget.click();
   });
 
   return app.socket;
@@ -489,6 +683,8 @@ function crestBadgeHTML(color) {
 function canControlCurrentTurn() {
   const st = app.gameState;
   if (!st || st.winner) return false;
+  if (app.transport === 'local' && app.localPaused) return false;
+  if (app.transport === 'online' && app.room?.status !== 'playing') return false;
   const activeColor = getCurrentPlayerColor(st);
   if (st.playerIsNpc[activeColor]) return false;
   if (app.transport === 'local') return true;
@@ -508,10 +704,11 @@ function canControlCurrentTurn() {
 
 function dispatchAction(type, payload = {}) {
   if (app.transport === 'online') {
+    if (app.room?.status !== 'playing') return;
     app.socket?.emit(`game:${type}`, payload);
     return;
   }
-  if (!app.gameState) return;
+  if (!app.gameState || app.localPaused) return;
   let res;
   if (type === 'roll') res = rollDice(app.gameState);
   else if (type === 'selectPawn') res = selectPawn(app.gameState, payload.pawnId);
@@ -531,7 +728,7 @@ function dispatchAction(type, payload = {}) {
 function scheduleLocalNpc() {
   clearTimeout(app.localNpcTimer);
   const st = app.gameState;
-  if (app.transport !== 'local' || !st || st.winner) return;
+  if (app.transport !== 'local' || app.localPaused || !st || st.winner) return;
   const activeColor = getCurrentPlayerColor(st);
   if (!st.playerIsNpc[activeColor]) return;
 
@@ -817,33 +1014,101 @@ function renderRulesModal(targetEl, activeState = null) {
   document.getElementById('btn-close-rules').onclick = closeRules;
 }
 
-function joinRoomByCode(code, name, role) {
+function joinRoomByCode(code, name, role, preferredColor = null) {
   const cleanCode = String(code || '').trim().toUpperCase();
   const cleanName = String(name || 'Jugador').trim() || 'Jugador';
   if (cleanCode.length < 4) {
-    alert('Escribe el código de 4 letras de la sala.');
+    showToast('Escribe el código de 4 letras de la sala.', 'danger');
     return;
   }
   app.playerName = cleanName;
   app.transport = 'online';
   app.role = role;
+  syncPublicRoomsSubscription(false);
   const socket = ensureSocket();
-  socket.emit('room:join', { code: cleanCode, role, playerName: cleanName }, (res) => {
-    if (!res?.ok) {
-      alert(res?.error || 'No se pudo unir a la sala.');
-      return;
+  socket.emit(
+    'room:join',
+    {
+      code: cleanCode,
+      role,
+      playerName: cleanName,
+      color: preferredColor || undefined,
+      clientId: app.clientId,
+    },
+    async (res) => {
+      if (!res?.ok) {
+        showToast(res?.error || 'No se pudo unir a la sala.', 'danger');
+        return;
+      }
+      app.showQuickJoinModal = false;
+      app.showNotificationsModal = false;
+      app.showSavedMatchesModal = false;
+      app.room = res.room;
+      app.gameState = res.room.gameState;
+      app.mySocketId = res.socketId;
+      await generateRoomQr(res.room.code, res.room.roomMode || 'online');
+
+      if (res.needsColorPick) {
+        app.pendingColorPick = {
+          room: res.room,
+          previousColor: res.previousColor || null,
+        };
+      } else {
+        app.pendingColorPick = null;
+      }
+
+      if (role === 'controller') {
+        app.screen = 'controller';
+      } else if (res.room.status === 'playing' || res.room.status === 'paused') {
+        app.screen = 'game';
+        app.gameShellMounted = false;
+      } else {
+        app.screen = 'lobby';
+      }
+      render();
     }
-    app.showQuickJoinModal = false;
-    app.room = res.room;
-    app.gameState = res.room.gameState;
-    app.mySocketId = res.socketId;
-    if (role === 'controller') app.screen = 'controller';
-    else if (res.room.status === 'playing') {
-      app.screen = 'game';
-      app.gameShellMounted = false;
-    } else app.screen = 'lobby';
-    render();
-  });
+  );
+}
+
+function requestRematchFromContext(rematchContext) {
+  if (!rematchContext) {
+    showToast('Esta partida no tiene configuración de revancha guardada.', 'danger');
+    return;
+  }
+  const socket = ensureSocket();
+  app.transport = 'online';
+  app.role = 'player';
+  syncPublicRoomsSubscription(false);
+  socket.emit(
+    'rematch:create',
+    {
+      rematchContext,
+      playerName: app.playerName,
+      clientId: app.clientId,
+    },
+    async (res) => {
+      if (!res?.ok) {
+        showToast(res?.error || 'No se pudo crear la sala de revancha.', 'danger');
+        return;
+      }
+      app.showNotificationsModal = false;
+      app.showCodiciaPayModal = false;
+      destroyRenderers();
+      app.room = res.room;
+      app.gameState = null;
+      app.mySocketId = res.socketId;
+      await generateRoomQr(res.room.code, 'online');
+      app.screen = 'lobby';
+      render();
+      showToast(
+        res.invitedCount > 0
+          ? `⚔️ Sala ${res.room.code} lista. Invitación enviada a ${res.invitedCount} jugador(es).`
+          : `⚔️ Sala de revancha ${res.room.code} creada. Comparte el código.`,
+        'success',
+        4200
+      );
+    }
+  );
 }
 
 function renderQuickJoinModal(targetEl) {
@@ -870,9 +1135,165 @@ function renderQuickJoinModal(targetEl) {
   };
 }
 
+function renderHomeModal(kind) {
+  const targetEl = document.getElementById('home-modal-root');
+  if (!targetEl) return;
+
+  if (kind === 'saved') {
+    app.showSavedMatchesModal = true;
+    app.showNotificationsModal = false;
+    const matches = listAllSavedMatches();
+    renderSavedMatchesModal(targetEl, {
+      matches,
+      onResumeLocal: (item) => {
+        playSound('summon');
+        app.showSavedMatchesModal = false;
+        targetEl.innerHTML = '';
+        app.transport = 'local';
+        app.role = 'player';
+        app.localPaused = false;
+        if (item.localConfig) app.localConfig = structuredClone(item.localConfig);
+        app.gameState = structuredClone(item.gameState);
+        app.screen = 'game';
+        app.gameShellMounted = false;
+        render();
+        scheduleLocalNpc();
+      },
+      onResumeOnline: (item) => {
+        playSound('click');
+        const socket = ensureSocket();
+        app.transport = 'online';
+        app.role = 'player';
+        syncPublicRoomsSubscription(false);
+        socket.emit(
+          'room:resumeSaved',
+          {
+            snapshot: item.snapshot,
+            clientId: app.clientId,
+            playerName: app.playerName,
+          },
+          async (res) => {
+            if (!res?.ok) {
+              showToast(res?.error || 'No se pudo reactivar la sala.', 'danger');
+              return;
+            }
+            app.showSavedMatchesModal = false;
+            targetEl.innerHTML = '';
+            app.room = res.room;
+            app.gameState = res.room.gameState;
+            app.mySocketId = res.socketId;
+            await generateRoomQr(res.room.code, res.room.roomMode || 'online');
+            app.screen = 'lobby';
+            render();
+            showToast(`Sala ${res.room.code} reactivada. Comparte el código para continuar.`, 'success');
+          }
+        );
+      },
+      onDelete: (id, itemKind) => {
+        playSound('click');
+        deleteSavedMatch(id, itemKind);
+        if (countSavedMatches() === 0) {
+          app.showSavedMatchesModal = false;
+          targetEl.innerHTML = '';
+          render();
+        } else {
+          renderHomeModal('saved');
+          const resumeBtn = document.getElementById('btn-home-resume');
+          if (resumeBtn) {
+            const c = countSavedMatches();
+            resumeBtn.textContent = c > 1 ? `${t('resumeMatch')} (${c})` : t('resumeMatch');
+          }
+        }
+      },
+      onClose: () => {
+        app.showSavedMatchesModal = false;
+        targetEl.innerHTML = '';
+        render();
+      },
+    });
+    return;
+  }
+
+  if (kind === 'notifications') {
+    app.showNotificationsModal = true;
+    app.showSavedMatchesModal = false;
+    markAllNotificationsRead();
+    updateHomeNotifBadge();
+    const notifications = listNotifications();
+    renderNotificationsModal(targetEl, {
+      notifications,
+      onCopyAccount: async (id, btnEl) => {
+        const item = listNotifications().find((n) => n.id === id);
+        if (!item?.accountNumber) return;
+        try {
+          await navigator.clipboard.writeText(item.accountNumber);
+          if (btnEl) btnEl.textContent = '✓ Copiado';
+          showToast('Número de cuenta copiado.', 'success', 2000);
+        } catch {
+          showToast('No se pudo copiar automáticamente.', 'danger');
+        }
+      },
+      onCopyAll: async (id, btnEl) => {
+        const item = listNotifications().find((n) => n.id === id);
+        if (!item) return;
+        const txt = `Titular: ${item.fullName}\nBanco: ${item.bankName}\nCuenta: ${item.accountNumber}\nTotal a transferir: $${item.amountOwed}`;
+        try {
+          await navigator.clipboard.writeText(txt);
+          if (btnEl) btnEl.textContent = '✓ Copiado';
+          showToast('Datos completos copiados.', 'success', 2000);
+        } catch {
+          showToast('No se pudo copiar automáticamente.', 'danger');
+        }
+      },
+      onTogglePaid: (id) => {
+        playSound('click');
+        markPaymentPaid(id);
+        renderHomeModal('notifications');
+      },
+      onRequestRematch: (id) => {
+        const item = listNotifications().find((n) => n.id === id);
+        if (item?.rematchContext) {
+          requestRematchFromContext(item.rematchContext);
+        }
+      },
+      onAcceptRematch: (id) => {
+        const item = listNotifications().find((n) => n.id === id);
+        if (!item?.roomCode) return;
+        updateRematchNotificationStatus(id, 'accepted');
+        joinRoomByCode(item.roomCode, app.playerName, 'player', item.preferredColor || null);
+      },
+      onDeclineRematch: (id) => {
+        const item = listNotifications().find((n) => n.id === id);
+        updateRematchNotificationStatus(id, 'declined');
+        if (item?.roomCode) {
+          ensureSocket().emit('rematch:decline', {
+            roomCode: item.roomCode,
+            playerName: app.playerName,
+          });
+        }
+        renderHomeModal('notifications');
+      },
+      onDelete: (id) => {
+        deleteNotification(id);
+        renderHomeModal('notifications');
+      },
+      onClearRead: () => {
+        clearReadNotifications();
+        renderHomeModal('notifications');
+      },
+      onClose: () => {
+        app.showNotificationsModal = false;
+        targetEl.innerHTML = '';
+        updateHomeNotifBadge();
+      },
+    });
+  }
+}
+
 // --- PANTALLA PRINCIPAL CON PORTAL 3D ANIMADO + FLOATING LIQUID GLASS TAB BAR ---
 function renderHome() {
   destroyRenderers();
+  syncPublicRoomsSubscription(app.homeTab === 'online' && app.onlineSubTab === 'public');
   let tabContent = '';
 
   if (app.homeTab === 'inicio') {
@@ -880,13 +1301,33 @@ function renderHome() {
     if (t('appTitle') && t('appTitle') !== 'appTitle') {
       document.title = t('appTitle');
     }
+    const savedCount = countSavedMatches();
+    const unreadNotifs = getUnreadNotificationCount();
     tabContent = `
+      <button
+        type="button"
+        class="topbar-glass-btn topbar-icon-only home-notif-btn"
+        id="btn-home-notif"
+        aria-label="${t('notificationsLabel')}"
+        title="${t('notificationsLabel')}"
+      >
+        ${ICONS.bell}
+        <span class="notif-badge ${unreadNotifs === 0 ? 'hidden' : ''}" id="home-notif-badge">${unreadNotifs > 9 ? '9+' : unreadNotifs}</span>
+      </button>
+
       <section class="home-center-stage">
         <h1 class="home-title-hero">${t('heroTitle') !== 'heroTitle' ? t('heroTitle') : 'HÉROES DEL PORTAL'}</h1>
         <div class="home-variation-kicker">${t('heroKicker') !== 'heroKicker' ? t('heroKicker') : 'Una variación de'}</div>
         <div class="home-version-tag">${t('heroSubTag') !== 'heroSubTag' ? t('heroSubTag') : 'No Te Enojes y Parchís'}</div>
-        <div class="dnd-hero-actions" style="justify-content:center;margin-top:12px;">
+        <div class="dnd-hero-actions home-primary-actions">
           <button class="neu-start-btn" id="btn-go-local">${t('startPlaying')}</button>
+          ${
+            savedCount > 0
+              ? `<button type="button" class="btn home-resume-btn" id="btn-home-resume">
+                  💾 ${savedCount > 1 ? `${t('resumeMatch')} (${savedCount})` : t('resumeMatch')}
+                </button>`
+              : ''
+          }
         </div>
         <p class="home-subtitle-hero">${t('subtitle')}</p>
         <div class="home-secondary-actions">
@@ -916,40 +1357,67 @@ function renderHome() {
       </section>
     `;
   } else if (app.homeTab === 'online') {
+    const isPublicSub = app.onlineSubTab === 'public';
+    const isPubVis = app.onlineCreateVisibility === 'public';
     tabContent = `
-      <section class="dnd-hero" style="padding:26px;">
+      <section class="dnd-hero" style="padding:22px 24px;">
         <div class="dnd-hero-eyebrow">${t('onlineEyebrow')}</div>
-        <h2 class="dnd-hero-title" style="font-size:2rem;">${t('onlineTitle')}</h2>
-        <p class="dnd-hero-sub" style="margin-bottom:0;">${t('onlineSub')}</p>
+        <h2 class="dnd-hero-title" style="font-size:1.85rem;">${t('onlineTitle')}</h2>
+        <p class="dnd-hero-sub" style="margin-bottom:14px;">${t('onlineSub')}</p>
+        <div class="topbar-seg-toggle online-seg-bar ${isPublicSub ? 'is-active-3d' : ''}" role="tablist" aria-label="Opciones Online">
+          <button type="button" class="seg-opt ${!isPublicSub ? 'is-on' : ''}" data-online-sub="create">${t('createOrCode')}</button>
+          <button type="button" class="seg-opt ${isPublicSub ? 'is-on' : ''}" data-online-sub="public">
+            ${t('publicRooms')} ${app.publicRooms.length > 0 ? `(${app.publicRooms.length})` : ''}
+          </button>
+        </div>
       </section>
 
-      <div class="ios-section-label">${t('createRoomSection')}</div>
-      <div class="ios-group">
-        <div class="ios-row" style="cursor:default;">
-          <div class="ios-row-icon">${ICONS.online}</div>
-          <div class="ios-row-body">
-            <div class="ios-row-title">${t('yourName')}</div>
-            <div style="margin-top:8px;display:flex;gap:10px;flex-wrap:wrap;">
-              <input class="input-field" id="online-name" value="${app.playerName}" maxlength="16" style="flex:1;min-width:160px;" />
-              <button class="neu-btn" id="btn-create-online">${t('createOnline')}</button>
-            </div>
-          </div>
-        </div>
-      </div>
+      ${
+        !isPublicSub
+          ? `<div class="ios-section-label">${t('createRoomSection')}</div>
+             <div class="ios-group">
+               <div class="ios-row" style="cursor:default;">
+                 <div class="ios-row-icon">${ICONS.online}</div>
+                 <div class="ios-row-body">
+                   <div class="ios-row-title">${t('yourName')}</div>
+                   <div style="margin-top:8px;display:flex;gap:10px;flex-wrap:wrap;">
+                     <input class="input-field" id="online-name" value="${escapeHtml(app.playerName)}" maxlength="16" style="flex:1;min-width:160px;" />
+                     <button class="neu-btn" id="btn-create-online">${t('createOnline')}</button>
+                   </div>
+                   <div style="margin-top:12px;">
+                     <div style="font-size:0.78rem;color:var(--label-secondary);margin-bottom:6px;font-weight:600;">${t('roomVisibility')}</div>
+                     <div class="pill-row">
+                       <button type="button" class="pill-toggle ${!isPubVis ? 'active' : ''}" data-vis-pick="private">🔒 ${t('roomPrivate')}</button>
+                       <button type="button" class="pill-toggle ${isPubVis ? 'active' : ''}" data-vis-pick="public">🌐 ${t('roomPublic')}</button>
+                     </div>
+                   </div>
+                   ${
+                     isPubVis
+                       ? `<div style="margin-top:10px;">
+                            <input class="input-field" id="online-room-name" maxlength="28" placeholder="${t('roomNameLabel')} (opcional)" value="${escapeHtml(app.onlineCreateRoomName)}" style="width:100%;" />
+                          </div>`
+                       : ''
+                   }
+                 </div>
+               </div>
+             </div>
 
-      <div class="ios-section-label">${t('joinCodeSection')}</div>
-      <div class="ios-group">
-        <div class="ios-row" style="cursor:default;">
-          <div class="ios-row-icon">${ICONS.phone}</div>
-          <div class="ios-row-body">
-            <div class="ios-row-title">${t('roomCodeLabel')}</div>
-            <div style="margin-top:8px;display:flex;gap:10px;flex-wrap:wrap;">
-              <input class="input-field input-code" id="online-code" placeholder="XXXX" maxlength="4" />
-              <button class="btn" id="btn-join-online">${t('joinBoard')}</button>
-            </div>
-          </div>
-        </div>
-      </div>
+             <div class="ios-section-label">${t('joinCodeSection')}</div>
+             <div class="ios-group">
+               <div class="ios-row" style="cursor:default;">
+                 <div class="ios-row-icon">${ICONS.phone}</div>
+                 <div class="ios-row-body">
+                   <div class="ios-row-title">${t('roomCodeLabel')}</div>
+                   <div style="margin-top:8px;display:flex;gap:10px;flex-wrap:wrap;">
+                     <input class="input-field input-code" id="online-code" placeholder="XXXX" maxlength="4" />
+                     <button class="btn" id="btn-join-online">${t('joinBoard')}</button>
+                   </div>
+                 </div>
+               </div>
+             </div>`
+          : `<div class="ios-section-label">${t('publicRooms').toUpperCase()}</div>
+             ${renderPublicRoomsViewHTML(app.publicRooms, app.publicRoomsFilter, app.publicRoomsLoading)}`
+      }
     `;
   } else if (app.homeTab === 'tv') {
     tabContent = `
@@ -1197,6 +1665,14 @@ function renderHome() {
   };
 
   // Eventos pestaña Inicio
+  document.getElementById('btn-home-notif')?.addEventListener('click', () => {
+    playSound('click');
+    renderHomeModal('notifications');
+  });
+  document.getElementById('btn-home-resume')?.addEventListener('click', () => {
+    playSound('click');
+    renderHomeModal('saved');
+  });
   document.getElementById('btn-home-install')?.addEventListener('click', () => {
     playSound('click');
     triggerInstallApp();
@@ -1212,6 +1688,7 @@ function renderHome() {
     playSound('summon');
     app.transport = 'local';
     app.role = 'player';
+    app.localPaused = false;
     app.gameState = createInitialState(app.localConfig);
     app.screen = 'game';
     app.gameShellMounted = false;
@@ -1234,22 +1711,77 @@ function renderHome() {
   });
 
   // Eventos pestaña Online
+  document.querySelectorAll('[data-online-sub]').forEach((b) => {
+    b.onclick = () => {
+      playSound('click');
+      app.onlineSubTab = b.dataset.onlineSub;
+      render();
+    };
+  });
+  document.querySelectorAll('[data-vis-pick]').forEach((b) => {
+    b.onclick = () => {
+      playSound('click');
+      const nameInput = document.getElementById('online-name');
+      if (nameInput) app.playerName = nameInput.value.trim() || app.playerName;
+      app.onlineCreateVisibility = b.dataset.visPick;
+      render();
+    };
+  });
+  document.getElementById('online-room-name')?.addEventListener('input', (e) => {
+    app.onlineCreateRoomName = e.target.value;
+  });
+  document.querySelectorAll('[data-pub-filter]').forEach((b) => {
+    b.onclick = () => {
+      playSound('click');
+      app.publicRoomsFilter = b.dataset.pubFilter;
+      render();
+    };
+  });
+  document.getElementById('btn-refresh-public-rooms')?.addEventListener('click', () => {
+    playSound('click');
+    app.publicRoomsLoading = true;
+    render();
+    ensureSocket().emit('rooms:listPublic', null, (res) => {
+      app.publicRoomsLoading = false;
+      if (res?.ok && Array.isArray(res.rooms)) app.publicRooms = res.rooms;
+      render();
+    });
+  });
+  document.querySelectorAll('[data-join-public]').forEach((b) => {
+    b.onclick = () => {
+      playSound('click');
+      joinRoomByCode(b.dataset.joinPublic, app.playerName, 'player');
+    };
+  });
+
   document.getElementById('btn-create-online')?.addEventListener('click', () => {
     playSound('click');
-    const name = document.getElementById('online-name').value.trim() || 'Anfitrión';
+    const name = document.getElementById('online-name')?.value.trim() || 'Anfitrión';
+    const roomName = document.getElementById('online-room-name')?.value.trim() || app.onlineCreateRoomName || '';
     app.playerName = name;
     app.transport = 'online';
     app.role = 'player';
+    syncPublicRoomsSubscription(false);
     const socket = ensureSocket();
-    socket.emit('room:create', { roomMode: 'online', playerName: name }, async (res) => {
-      if (res?.ok) {
-        app.room = res.room;
-        app.mySocketId = res.socketId;
-        await generateRoomQr(res.room.code, 'online');
-        app.screen = 'lobby';
-        render();
+    socket.emit(
+      'room:create',
+      {
+        roomMode: 'online',
+        playerName: name,
+        clientId: app.clientId,
+        visibility: app.onlineCreateVisibility,
+        roomName,
+      },
+      async (res) => {
+        if (res?.ok) {
+          app.room = res.room;
+          app.mySocketId = res.socketId;
+          await generateRoomQr(res.room.code, 'online');
+          app.screen = 'lobby';
+          render();
+        }
       }
-    });
+    );
   });
   document.getElementById('btn-join-online')?.addEventListener('click', () =>
     joinRoomByCode(document.getElementById('online-code').value, document.getElementById('online-name').value, 'player')
@@ -1263,8 +1795,9 @@ function renderHome() {
     playSound('click');
     app.transport = 'online';
     app.role = 'tv';
+    syncPublicRoomsSubscription(false);
     const socket = ensureSocket();
-    socket.emit('room:create', { roomMode: mode, playerName: 'TV' }, async (res) => {
+    socket.emit('room:create', { roomMode: mode, playerName: 'TV', clientId: app.clientId }, async (res) => {
       if (res?.ok) {
         app.room = res.room;
         app.mySocketId = res.socketId;
@@ -1333,9 +1866,23 @@ function renderHome() {
 }
 
 // --- CONFIGURACIÓN LOCAL ---
+function computeNextColorsForCount(currentColors, targetCount) {
+  let next = [...(currentColors || [])].filter((c) => PLAYER_COLORS.includes(c));
+  if (next.length < targetCount) {
+    for (const c of PLAYER_COLORS) {
+      if (!next.includes(c) && next.length < targetCount) next.push(c);
+    }
+  } else if (next.length > targetCount) {
+    next = next.slice(0, targetCount);
+  }
+  return PLAYER_COLORS.filter((c) => next.includes(c));
+}
+
 function renderLocalSetup() {
   const cfg = app.localConfig;
   const abilityNames = Object.keys(EPIC_ABILITIES);
+  const paramWarnings = getCustomParamWarnings(cfg);
+  const warningByColor = new Map(paramWarnings.map((w) => [w.color, w]));
 
   appEl.innerHTML = `
     <div class="panel-page">
@@ -1347,6 +1894,8 @@ function renderLocalSetup() {
           <button class="neu-btn" id="btn-start-local">${t('beginMatch')}</button>
         </div>
       </div>
+
+      ${renderCustomParamBannerHTML(paramWarnings, true)}
 
       <div class="lobby-grid">
         <div class="surface-card">
@@ -1360,6 +1909,11 @@ function renderLocalSetup() {
                 )
                 .join('')}
             </div>
+          </div>
+
+          <div class="config-group">
+            <div class="section-title">${t('playerColorsLabel')}</div>
+            ${renderColorSelectorHTML(cfg.playerColors, { attr: 'data-local-color', tColor })}
           </div>
 
           <div class="config-group">
@@ -1395,7 +1949,15 @@ function renderLocalSetup() {
             cfg.modes.codicia
               ? `<div class="config-group">
                   <div class="section-title">${t('pawnValueLabel')}</div>
-                  <input type="number" class="input-field" id="local-pawn-value" value="${cfg.pawnValue}" min="1" style="width:120px" />
+                  <div class="pill-row" style="align-items:center;">
+                    ${[5, 10, 20, 50]
+                      .map(
+                        (v) =>
+                          `<button type="button" class="pill-toggle ${cfg.pawnValue === v ? 'active' : ''}" data-local-pv="${v}">$${v}</button>`
+                      )
+                      .join('')}
+                    <input type="number" class="input-field" id="local-pawn-value" inputmode="numeric" value="${cfg.pawnValue}" min="1" style="width:96px;text-align:center;" />
+                  </div>
                 </div>`
               : ''
           }
@@ -1431,14 +1993,20 @@ function renderLocalSetup() {
                 const curUses = cfg.playerAbilities[color]?.uses ?? abTpl.uses;
                 const curMod = cfg.playerModels?.[color] || { modelId: 'classic', paintStyle: 'miniature' };
                 const heroSum = getHeroDisplaySummary(curMod, cfg.numPawnsPerPlayer || 5);
+                const warn = warningByColor.get(color);
                 return `
-                  <div class="seat-card" style="--seat-color:${theme.hex}">
+                  <div class="seat-card ${warn ? 'has-param-warning' : ''}" style="--seat-color:${theme.hex}">
                     <div class="seat-header">
                       <span class="seat-name">${crestBadgeHTML(color)} ${tColor(color)}</span>
                       <button class="btn btn-sm" data-toggle-npc="${color}">
                         ${isNpc ? `${ICONS.bot} ${t('bot')}` : `${ICONS.human} ${t('human')}`}
                       </button>
                     </div>
+                    ${
+                      warn
+                        ? `<div class="param-warning-chip">⚠️ Usos modificados: ${warn.uses === -1 ? '∞' : warn.uses} (normal ${warn.defaultUses})</div>`
+                        : ''
+                    }
                     <div class="hero-armory-card">
                       <div class="armory-trig-top">
                         <span class="armory-trig-badge">3D</span>
@@ -1488,11 +2056,37 @@ function renderLocalSetup() {
   document.getElementById('btn-setup-board').onclick = () => {
     renderBoardPickerModal(document.getElementById('setup-modal-root'));
   };
+  document.getElementById('btn-restore-default-params')?.addEventListener('click', () => {
+    playSound('click');
+    for (const c of PLAYER_COLORS) {
+      const name = cfg.playerAbilities[c]?.name;
+      const tpl = name ? EPIC_ABILITIES[name] : null;
+      if (tpl) cfg.playerAbilities[c] = { name, uses: tpl.uses === Infinity ? -1 : tpl.uses };
+    }
+    render();
+  });
   document.querySelectorAll('[data-num-players]').forEach((b) => {
     b.onclick = () => {
       const n = Number(b.dataset.numPlayers);
       cfg.numPlayers = n;
-      cfg.playerColors = PLAYER_COLORS.slice(0, n);
+      cfg.playerColors = computeNextColorsForCount(cfg.playerColors, n);
+      render();
+    };
+  });
+  document.querySelectorAll('[data-local-color]').forEach((b) => {
+    b.onclick = () => {
+      const c = b.dataset.localColor;
+      const exists = cfg.playerColors.includes(c);
+      if (exists) {
+        if (cfg.playerColors.length <= 2) {
+          showToast('Se necesitan al menos 2 colores activos.', 'danger', 2400);
+          return;
+        }
+        cfg.playerColors = cfg.playerColors.filter((x) => x !== c);
+      } else {
+        cfg.playerColors = PLAYER_COLORS.filter((x) => cfg.playerColors.includes(x) || x === c);
+      }
+      cfg.numPlayers = cfg.playerColors.length;
       render();
     };
   });
@@ -1509,10 +2103,17 @@ function renderLocalSetup() {
       render();
     };
   });
+  document.querySelectorAll('[data-local-pv]').forEach((b) => {
+    b.onclick = () => {
+      cfg.pawnValue = Number(b.dataset.localPv);
+      render();
+    };
+  });
   const pvInput = document.getElementById('local-pawn-value');
   if (pvInput) {
     pvInput.onchange = () => {
       cfg.pawnValue = Math.max(1, parseInt(pvInput.value, 10) || 5);
+      render();
     };
   }
   document.querySelectorAll('[data-dom-target]').forEach((b) => {
@@ -1591,6 +2192,7 @@ function renderLocalSetup() {
   });
   document.getElementById('btn-start-local').onclick = () => {
     playSound('summon');
+    app.localPaused = false;
     app.gameState = createInitialState(cfg);
     app.screen = 'game';
     app.gameShellMounted = false;
@@ -1599,93 +2201,175 @@ function renderLocalSetup() {
   };
 }
 
-// --- LOBBY ONLINE / MODO TV ---
+// --- LOBBY ONLINE / MODO TV / SALA DE REANUDACIÓN ---
 function renderLobby() {
   const room = app.room;
   if (!room) return renderHome();
   const cfg = room.config;
   const isTv = room.roomMode.startsWith('tv');
+  const isResuming = room.status === 'resuming';
+  const host = isMeHost(room);
   const abilityNames = Object.keys(EPIC_ABILITIES);
+  const paramWarnings = getCustomParamWarnings(cfg, room.seats);
+  const warningByColor = new Map(paramWarnings.map((w) => [w.color, w]));
+
+  const gs = room.gameState;
+  const activeModesList = Object.entries(cfg.modes || {})
+    .filter(([, v]) => Boolean(v))
+    .map(([k]) => k);
 
   appEl.innerHTML = `
     <div class="panel-page">
       <div class="topbar">
         <button class="btn btn-sm" id="btn-leave-room">← Salir</button>
-        <h2 class="font-display">${isTv ? 'Modo TV — Sala de Espera' : 'Sala Multijugador Online'}</h2>
+        <div style="text-align:center;">
+          <h2 class="font-display">
+            ${
+              isResuming
+                ? 'Sala de Reanudación'
+                : isTv
+                  ? 'Modo TV — Sala de Espera'
+                  : escapeHtml(room.roomName || 'Sala Multijugador Online')
+            }
+          </h2>
+          <div style="font-size:0.78rem;color:var(--label-secondary);margin-top:2px;">
+            👑 ${t('hostBadge')}: <strong>${escapeHtml(room.hostName || 'Anfitrión')}</strong>
+            ${!isTv && !isResuming ? ` · ${room.visibility === 'public' ? '🌐 Pública' : '🔒 Privada'}` : ''}
+          </div>
+        </div>
         <div style="display:flex;gap:8px;">
           <button class="btn btn-sm" id="btn-lobby-board">🎨 Tablero</button>
-          <button class="btn btn-primary" id="btn-start-online">Iniciar Partida</button>
+          ${
+            isResuming
+              ? `<button class="neu-btn" id="btn-continue-resumed" ${!host ? 'disabled' : ''}>▶ Continuar Partida</button>`
+              : `<button class="btn btn-primary" id="btn-start-online" ${!host ? 'disabled' : ''}>Iniciar Partida</button>`
+          }
         </div>
       </div>
+
+      ${!isResuming ? renderCustomParamBannerHTML(paramWarnings, host) : ''}
 
       <div class="lobby-grid">
         <div class="surface-card">
           ${
-            isTv
+            isResuming
               ? `<div class="config-group">
-                  <div class="section-title">Control por Teléfonos</div>
+                  <div class="section-title">Partida Guardada · Turno ${gs?.turnNumber || 1}</div>
+                  <p style="font-size:0.86rem;color:var(--label-secondary);margin-bottom:10px;">
+                    ${
+                      host
+                        ? 'Espera a que los jugadores entren con el código o QR y elijan su color, o cambia a Bot a quien falte antes de continuar.'
+                        : 'Elige tu color abajo y espera a que el anfitrión pulse Continuar Partida.'
+                    }
+                  </p>
                   <div class="pill-row">
-                    <button class="pill-toggle ${room.roomMode === 'tv-individual' ? 'active' : ''}" id="btn-tv-ind">
-                      Cada jugador su teléfono
-                    </button>
-                    <button class="pill-toggle ${room.roomMode === 'tv-shared' ? 'active' : ''}" id="btn-tv-shared">
-                      1 Teléfono para todos
-                    </button>
+                    ${activeModesList.map((m) => `<span class="tag-badge">${escapeHtml(m.toUpperCase())}</span>`).join('')}
+                    ${cfg.modes?.codicia ? `<span class="tag-badge">💰 $${cfg.pawnValue || 5}</span>` : ''}
                   </div>
                 </div>`
-              : ''
-          }
+              : `${
+                  isTv
+                    ? `<div class="config-group">
+                        <div class="section-title">Control por Teléfonos</div>
+                        <div class="pill-row">
+                          <button class="pill-toggle ${room.roomMode === 'tv-individual' ? 'active' : ''}" id="btn-tv-ind" ${!host ? 'disabled' : ''}>
+                            Cada jugador su teléfono
+                          </button>
+                          <button class="pill-toggle ${room.roomMode === 'tv-shared' ? 'active' : ''}" id="btn-tv-shared" ${!host ? 'disabled' : ''}>
+                            1 Teléfono para todos
+                          </button>
+                        </div>
+                      </div>`
+                    : `<div class="config-group">
+                        <div class="section-title">${t('roomVisibility')}</div>
+                        <div class="pill-row">
+                          <button type="button" class="pill-toggle ${room.visibility !== 'public' ? 'active' : ''}" data-r-vis="private" ${!host ? 'disabled' : ''}>🔒 ${t('roomPrivate')}</button>
+                          <button type="button" class="pill-toggle ${room.visibility === 'public' ? 'active' : ''}" data-r-vis="public" ${!host ? 'disabled' : ''}>🌐 ${t('roomPublic')}</button>
+                        </div>
+                        ${
+                          room.visibility === 'public'
+                            ? `<div style="display:flex;gap:8px;margin-top:8px;">
+                                <input class="input-field" id="lobby-room-name" maxlength="28" value="${escapeHtml(room.roomName || '')}" placeholder="${t('roomNameLabel')}" ${!host ? 'disabled' : ''} style="flex:1;" />
+                                ${host ? `<button type="button" class="btn btn-sm" id="btn-save-room-name">Guardar</button>` : ''}
+                              </div>`
+                            : ''
+                        }
+                      </div>`
+                }
 
-          <div class="config-group">
-            <div class="section-title">Jugadores y Fichas</div>
-            <div class="pill-row">
-              ${[2, 3, 4]
-                .map(
-                  (n) =>
-                    `<button class="pill-toggle ${cfg.numPlayers === n ? 'active' : ''}" data-r-players="${n}">${n} Jug.</button>`
-                )
-                .join('')}
-              ${[3, 4, 5]
-                .map(
-                  (n) =>
-                    `<button class="pill-toggle ${cfg.numPawnsPerPlayer === n ? 'active' : ''}" data-r-pawns="${n}">${n} Fichas</button>`
-                )
-                .join('')}
-            </div>
-          </div>
-
-          <div class="config-group">
-            <div class="section-title">Pactos Arcanos</div>
-            <div class="pill-row">
-              ${[
-                ['epic', 'Épico'],
-                ['codicia', 'Codicia'],
-                ['dominacion', 'Dominación'],
-                ['progreso', 'Progreso'],
-              ]
-                .map(
-                  ([k, lbl]) =>
-                    `<button class="pill-toggle ${cfg.modes[k] ? 'active' : ''}" data-r-mode="${k}">${lbl}</button>`
-                )
-                .join('')}
-            </div>
-          </div>
-
-          ${
-            cfg.modes.dominacion
-              ? `<div class="config-group">
-                  <div class="section-title">Capturas para Ganar (Dominación)</div>
-                  <div class="pill-row" style="align-items:center;">
-                    ${[5, 8, 11, 15]
+                <div class="config-group">
+                  <div class="section-title">Jugadores y Fichas</div>
+                  <div class="pill-row">
+                    ${[2, 3, 4]
                       .map(
-                        (v) =>
-                          `<button class="pill-toggle ${(cfg.dominacionTarget || 11) === v ? 'active' : ''}" data-r-dom="${v}">${v}</button>`
+                        (n) =>
+                          `<button class="pill-toggle ${cfg.numPlayers === n ? 'active' : ''}" data-r-players="${n}" ${!host ? 'disabled' : ''}>${n} Jug.</button>`
                       )
                       .join('')}
-                    <input type="number" class="input-field" id="room-dom-target" value="${cfg.dominacionTarget || 11}" min="1" max="50" style="width:86px;text-align:center;" />
+                    ${[3, 4, 5]
+                      .map(
+                        (n) =>
+                          `<button class="pill-toggle ${cfg.numPawnsPerPlayer === n ? 'active' : ''}" data-r-pawns="${n}" ${!host ? 'disabled' : ''}>${n} Fichas</button>`
+                      )
+                      .join('')}
                   </div>
-                </div>`
-              : ''
+                </div>
+
+                <div class="config-group">
+                  <div class="section-title">${t('playerColorsLabel')}</div>
+                  ${renderColorSelectorHTML(cfg.playerColors, { disabled: !host, attr: 'data-r-color', tColor })}
+                </div>
+
+                <div class="config-group">
+                  <div class="section-title">Pactos Arcanos</div>
+                  <div class="pill-row">
+                    ${[
+                      ['epic', 'Épico'],
+                      ['codicia', 'Codicia'],
+                      ['dominacion', 'Dominación'],
+                      ['progreso', 'Progreso'],
+                    ]
+                      .map(
+                        ([k, lbl]) =>
+                          `<button class="pill-toggle ${cfg.modes[k] ? 'active' : ''}" data-r-mode="${k}" ${!host ? 'disabled' : ''}>${lbl}</button>`
+                      )
+                      .join('')}
+                  </div>
+                </div>
+
+                ${
+                  cfg.modes.codicia
+                    ? `<div class="config-group">
+                        <div class="section-title">${t('pawnValueLabel')}</div>
+                        <div class="pill-row" style="align-items:center;">
+                          ${[5, 10, 20, 50]
+                            .map(
+                              (v) =>
+                                `<button type="button" class="pill-toggle ${(cfg.pawnValue || 5) === v ? 'active' : ''}" data-r-pv="${v}" ${!host ? 'disabled' : ''}>$${v}</button>`
+                            )
+                            .join('')}
+                          <input type="number" class="input-field" id="room-pawn-value" inputmode="numeric" value="${cfg.pawnValue || 5}" min="1" style="width:96px;text-align:center;" ${!host ? 'disabled' : ''} />
+                        </div>
+                      </div>`
+                    : ''
+                }
+
+                ${
+                  cfg.modes.dominacion
+                    ? `<div class="config-group">
+                        <div class="section-title">Capturas para Ganar (Dominación)</div>
+                        <div class="pill-row" style="align-items:center;">
+                          ${[5, 8, 11, 15]
+                            .map(
+                              (v) =>
+                                `<button class="pill-toggle ${(cfg.dominacionTarget || 11) === v ? 'active' : ''}" data-r-dom="${v}" ${!host ? 'disabled' : ''}>${v}</button>`
+                            )
+                            .join('')}
+                          <input type="number" class="input-field" id="room-dom-target" value="${cfg.dominacionTarget || 11}" min="1" max="50" style="width:86px;text-align:center;" ${!host ? 'disabled' : ''} />
+                        </div>
+                      </div>`
+                    : ''
+                }`
           }
 
           <div class="section-title">Asientos</div>
@@ -1695,57 +2379,76 @@ function renderLobby() {
                 const theme = COLOR_THEMES[color];
                 const seat = room.seats[color];
                 const isMine = seat.socketId === app.mySocketId;
+                const isSeatHost = seat.socketId && seat.socketId === room.hostSocketId;
+                const canEditSeat = host || isMine;
                 const ab = cfg.playerAbilities?.[color]?.name || abilityNames[0];
                 const abTpl = EPIC_ABILITIES[ab] || {};
                 const isFiniteAb = abTpl.uses !== Infinity;
                 const curUses = cfg.playerAbilities?.[color]?.uses ?? abTpl.uses;
                 const curMod = cfg.playerModels?.[color] || { modelId: 'classic', paintStyle: 'miniature' };
                 const heroSum = getHeroDisplaySummary(curMod, cfg.numPawnsPerPlayer || 5);
+                const warn = !isResuming ? warningByColor.get(color) : null;
+                const finishedCount = gs ? gs.pawns.filter((p) => p.color === color && p.finished).length : 0;
+                const canClaim = !isTv && !seat.connected && !seat.isNpc;
                 return `
-                  <div class="seat-card" style="--seat-color:${theme.hex}">
+                  <div class="seat-card ${warn ? 'has-param-warning' : ''}" style="--seat-color:${theme.hex}">
                     <div class="seat-header">
-                      <span class="seat-name">${crestBadgeHTML(color)} ${seat.name} ${isMine ? '(Tú)' : ''}</span>
+                      <span class="seat-name">
+                        ${crestBadgeHTML(color)} ${escapeHtml(seat.name)} ${isMine ? '(Tú)' : ''}
+                        ${isSeatHost ? `<span class="host-badge">👑</span>` : ''}
+                      </span>
                       <div style="display:flex;gap:4px">
                         ${
-                          !isTv && !seat.socketId && !seat.isNpc
+                          canClaim
                             ? `<button class="btn btn-sm btn-primary" data-claim="${color}">Elegir</button>`
                             : ''
                         }
-                        <button class="btn btn-sm" data-r-npc="${color}">
-                          ${seat.isNpc ? `${ICONS.bot} ${t('bot')}` : seat.connected ? '🟢 Online' : 'Libre'}
+                        <button class="btn btn-sm" data-r-npc="${color}" ${!host ? 'disabled' : ''}>
+                          ${seat.isNpc ? `${ICONS.bot} ${t('bot')}` : seat.connected ? '🟢 Online' : isResuming ? '⏳ Esperando' : 'Libre'}
                         </button>
                       </div>
                     </div>
-                    <div class="hero-armory-card">
-                      <div class="armory-trig-top">
-                        <span class="armory-trig-badge">3D</span>
-                        <span class="armory-trig-text">
-                          <strong>Personajes para 3D</strong>
-                          <small>${heroSum.title} · ${heroSum.subtitle}</small>
-                        </span>
-                      </div>
-                      <button type="button" class="btn btn-primary armory-trig-btn" data-r-armory="${color}">Elegir</button>
-                    </div>
                     ${
-                      cfg.modes.epic
-                        ? `<select class="seat-select" data-r-ab="${color}">
-                            ${abilityNames
-                              .map((a) => `<option value="${a}" ${a === ab ? 'selected' : ''}>${EPIC_ABILITIES[a].icon} ${tAbilityName(a)}</option>`)
-                              .join('')}
-                          </select>
-                          <div class="seat-ability-desc">${abTpl.desc || ''}</div>
-                          ${
-                            isFiniteAb
-                              ? `<div class="ability-uses-row">
-                                  <span class="ability-uses-label">Usos:</span>
-                                  <button type="button" class="btn btn-sm ab-use-btn" data-r-ab-dec="${color}">−</button>
-                                  <span class="ability-uses-val">${curUses === -1 ? '∞' : curUses}</span>
-                                  <button type="button" class="btn btn-sm ab-use-btn" data-r-ab-inc="${color}">+</button>
-                                  <button type="button" class="btn btn-sm ab-use-btn ${curUses === -1 ? 'btn-primary' : ''}" data-r-ab-inf="${color}">∞</button>
-                                </div>`
+                      isResuming
+                        ? `<div style="font-size:0.78rem;color:var(--label-secondary);">
+                             Metas: <strong>${finishedCount}/${cfg.numPawnsPerPlayer || 4}</strong> · ${escapeHtml(tColor(color))}
+                           </div>`
+                        : `${
+                            warn
+                              ? `<div class="param-warning-chip">⚠️ Usos modificados: ${warn.uses === -1 ? '∞' : warn.uses} (normal ${warn.defaultUses})</div>`
                               : ''
-                          }`
-                        : ''
+                          }
+                           <div class="hero-armory-card">
+                             <div class="armory-trig-top">
+                               <span class="armory-trig-badge">3D</span>
+                               <span class="armory-trig-text">
+                                 <strong>Personajes para 3D</strong>
+                                 <small>${heroSum.title} · ${heroSum.subtitle}</small>
+                               </span>
+                             </div>
+                             <button type="button" class="btn btn-primary armory-trig-btn" data-r-armory="${color}" ${!canEditSeat ? 'disabled' : ''}>Elegir</button>
+                           </div>
+                           ${
+                             cfg.modes.epic
+                               ? `<select class="seat-select" data-r-ab="${color}" ${!canEditSeat ? 'disabled' : ''}>
+                                   ${abilityNames
+                                     .map((a) => `<option value="${a}" ${a === ab ? 'selected' : ''}>${EPIC_ABILITIES[a].icon} ${tAbilityName(a)}</option>`)
+                                     .join('')}
+                                 </select>
+                                 <div class="seat-ability-desc">${abTpl.desc || ''}</div>
+                                 ${
+                                   isFiniteAb
+                                     ? `<div class="ability-uses-row">
+                                         <span class="ability-uses-label">Usos:</span>
+                                         <button type="button" class="btn btn-sm ab-use-btn" data-r-ab-dec="${color}" ${!canEditSeat ? 'disabled' : ''}>−</button>
+                                         <span class="ability-uses-val">${curUses === -1 ? '∞' : curUses}</span>
+                                         <button type="button" class="btn btn-sm ab-use-btn" data-r-ab-inc="${color}" ${!canEditSeat ? 'disabled' : ''}>+</button>
+                                         <button type="button" class="btn btn-sm ab-use-btn ${curUses === -1 ? 'btn-primary' : ''}" data-r-ab-inf="${color}" ${!canEditSeat ? 'disabled' : ''}>∞</button>
+                                       </div>`
+                                     : ''
+                                 }`
+                               : ''
+                           }`
                     }
                   </div>
                 `;
@@ -1768,11 +2471,14 @@ function renderLobby() {
           <code style="font-size:0.78rem;color:var(--brand-gold-light);background:var(--surface-canvas);padding:6px 10px;border-radius:8px;word-break:break-all;">
             ${app.joinUrl || window.location.origin}
           </code>
+          <button type="button" class="btn btn-sm" id="btn-share-room-link">📤 Compartir enlace de sala</button>
           <div style="font-size:0.85rem;color:var(--label-secondary);">
             ${
               room.controllers?.length
                 ? `📱 ${room.controllers.length} teléfono(s) conectado(s)`
-                : 'Esperando teléfonos...'
+                : isResuming
+                  ? 'Sala privada por código/QR lista para retomar.'
+                  : 'Esperando jugadores...'
             }
           </div>
         </div>
@@ -1782,19 +2488,39 @@ function renderLobby() {
   `;
 
   document.getElementById('btn-leave-room').onclick = () => {
-    app.socket?.disconnect();
-    app.socket = null;
+    app.socket?.emit('room:leave');
     app.room = null;
+    app.gameState = null;
+    app.pendingColorPick = null;
     app.screen = 'home';
     render();
   };
   document.getElementById('btn-lobby-board').onclick = () => {
     renderBoardPickerModal(document.getElementById('lobby-modal-root'));
   };
-  document.getElementById('btn-start-online').onclick = () => {
+  document.getElementById('btn-share-room-link')?.addEventListener('click', async () => {
+    const url = app.joinUrl || `${window.location.origin}/?room=${room.code}&role=player`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: `Sala ${room.code} - Héroes del Portal`, url });
+      } else {
+        await navigator.clipboard.writeText(url);
+        showToast('Enlace de la sala copiado.', 'success', 2200);
+      }
+    } catch {}
+  });
+  document.getElementById('btn-start-online')?.addEventListener('click', () => {
     playSound('summon');
     app.socket?.emit('room:startGame');
-  };
+  });
+  document.getElementById('btn-continue-resumed')?.addEventListener('click', () => {
+    playSound('summon');
+    app.socket?.emit('room:continueResumed');
+  });
+  document.getElementById('btn-restore-default-params')?.addEventListener('click', () => {
+    playSound('click');
+    app.socket?.emit('room:updateConfig', { restoreDefaultAbilities: true });
+  });
   document.getElementById('btn-tv-ind')?.addEventListener('click', async () => {
     app.socket?.emit('room:updateConfig', { roomMode: 'tv-individual' });
     await generateRoomQr(room.code, 'tv-individual');
@@ -1803,8 +2529,31 @@ function renderLobby() {
     app.socket?.emit('room:updateConfig', { roomMode: 'tv-shared' });
     await generateRoomQr(room.code, 'tv-shared');
   });
+  document.querySelectorAll('[data-r-vis]').forEach((b) => {
+    b.onclick = () => app.socket?.emit('room:updateConfig', { visibility: b.dataset.rVis });
+  });
+  document.getElementById('btn-save-room-name')?.addEventListener('click', () => {
+    const val = document.getElementById('lobby-room-name')?.value || '';
+    app.socket?.emit('room:updateConfig', { roomName: val });
+  });
   document.querySelectorAll('[data-r-players]').forEach((b) => {
     b.onclick = () => app.socket?.emit('room:updateConfig', { numPlayers: Number(b.dataset.rPlayers) });
+  });
+  document.querySelectorAll('[data-r-color]').forEach((b) => {
+    b.onclick = () => {
+      const c = b.dataset.rColor;
+      const cur = [...(cfg.playerColors || [])];
+      if (cur.includes(c)) {
+        if (cur.length <= 2) {
+          showToast('Se necesitan al menos 2 colores activos.', 'danger', 2400);
+          return;
+        }
+        app.socket?.emit('room:updateConfig', { playerColors: cur.filter((x) => x !== c) });
+      } else {
+        const next = PLAYER_COLORS.filter((x) => cur.includes(x) || x === c);
+        app.socket?.emit('room:updateConfig', { playerColors: next });
+      }
+    };
   });
   document.querySelectorAll('[data-r-pawns]').forEach((b) => {
     b.onclick = () => app.socket?.emit('room:updateConfig', { numPawnsPerPlayer: Number(b.dataset.rPawns) });
@@ -1814,6 +2563,12 @@ function renderLobby() {
       const k = b.dataset.rMode;
       app.socket?.emit('room:updateConfig', { modes: { [k]: !cfg.modes[k] } });
     };
+  });
+  document.querySelectorAll('[data-r-pv]').forEach((b) => {
+    b.onclick = () => app.socket?.emit('room:updateConfig', { pawnValue: Number(b.dataset.rPv) });
+  });
+  document.getElementById('room-pawn-value')?.addEventListener('change', (e) => {
+    app.socket?.emit('room:updateConfig', { pawnValue: Math.max(1, parseInt(e.target.value, 10) || 5) });
   });
   document.querySelectorAll('[data-r-dom]').forEach((b) => {
     b.onclick = () => app.socket?.emit('room:updateConfig', { dominacionTarget: Number(b.dataset.rDom) });
@@ -1881,7 +2636,7 @@ function renderLobby() {
     };
   });
   document.querySelectorAll('[data-claim]').forEach((b) => {
-    b.onclick = () => app.socket?.emit('room:claimSeat', { color: b.dataset.claim });
+    b.onclick = () => app.socket?.emit('room:claimSeat', { color: b.dataset.claim, name: app.playerName, clientId: app.clientId });
   });
 }
 
@@ -1909,6 +2664,7 @@ function mountGameShell() {
             <span class="seg-opt is-on">${ICONS.view2d}<span>2D</span></span>
             <span class="seg-opt">${ICONS.view3d}<span>3D</span></span>
           </button>
+          <button class="topbar-glass-btn topbar-icon-only" id="btn-ingame-pause" aria-label="${t('pauseLabel')}" title="${t('pauseLabel')}">${ICONS.pause}</button>
           <button class="topbar-glass-btn topbar-icon-only" id="btn-ingame-settings" aria-label="${t('settingsTitle')}">${ICONS.settings}</button>
         </div>
         ${app.room ? `<div style="text-align:center;"><span class="tag-badge">${t('room')} ${app.room.code}</span></div>` : ''}
@@ -1941,6 +2697,16 @@ function mountGameShell() {
     app.showBoardModal = true;
     renderGameModals();
   };
+  document.getElementById('btn-ingame-pause')?.addEventListener('click', () => {
+    playSound('click');
+    if (app.transport === 'online') {
+      if (isMeHost(app.room)) app.socket?.emit('room:pause');
+    } else {
+      app.localPaused = true;
+      clearTimeout(app.localNpcTimer);
+      renderGameModals();
+    }
+  });
   document.getElementById('btn-ingame-settings').onclick = () => {
     playSound('click');
     app.showSettingsModal = true;
@@ -1968,6 +2734,11 @@ function updateGameUI() {
   const theme = COLOR_THEMES[activeColor];
   const canAct = canControlCurrentTurn();
   const isTv = app.role === 'tv';
+  const pauseBtn = document.getElementById('btn-ingame-pause');
+  if (pauseBtn) {
+    const canPause = (app.transport === 'local' || isMeHost(app.room)) && !st.winner;
+    pauseBtn.classList.toggle('hidden', !canPause);
+  }
 
   const trMsg = st.lastMessage ? tGameMsg(st.lastMessage) : { main: '', sub: '' };
 
@@ -2113,10 +2884,18 @@ function updateGameUI() {
         const ab = st.playerAbilities[color];
         const isAct = color === activeColor;
         const isBot = Boolean(st.playerIsNpc[color]);
+        const isColorHost =
+          app.transport === 'online' &&
+          app.room?.seats?.[color]?.socketId &&
+          app.room.seats[color].socketId === app.room.hostSocketId;
         return `
           <div class="player-mini ${isAct ? 'is-active' : ''}" style="--p-color:${theme.hex}">
             <div class="player-mini-top">
-              <span class="player-mini-name">${crestBadgeHTML(color)} <span class="player-mini-label">${tPlayerName(st.playerNames[color], color)}</span></span>
+              <span class="player-mini-name">
+                ${crestBadgeHTML(color)}
+                <span class="player-mini-label">${tPlayerName(st.playerNames[color], color)}</span>
+                ${isColorHost ? `<span class="host-badge" title="${t('hostBadge')}">👑</span>` : ''}
+              </span>
               <div class="player-mini-right">
                 <button class="ingame-npc-btn ${isBot ? 'is-bot' : ''}" data-ingame-npc="${color}" title="${t('human')} / ${t('bot')}">
                   ${isBot ? `${ICONS.bot} ${t('bot')}` : `${ICONS.human} ${t('human')}`}
@@ -2168,6 +2947,39 @@ function renderGameModals() {
   const modalRoot = document.getElementById('modal-root');
   if (!modalRoot) return;
   const st = app.gameState;
+
+  if (app.pendingColorPick && app.room) {
+    renderMidGameColorPickerModal(modalRoot, {
+      room: app.pendingColorPick.room || app.room,
+      previousColor: app.pendingColorPick.previousColor,
+      onPick: (color) => {
+        playSound('summon');
+        app.socket?.emit(
+          'room:claimSeat',
+          { color, name: app.playerName, clientId: app.clientId },
+          (res) => {
+            if (!res?.ok) {
+              showToast(res?.error || 'Ese color ya fue tomado.', 'danger');
+              return;
+            }
+            app.pendingColorPick = null;
+            renderGameModals();
+            updateGameUI();
+          }
+        );
+      },
+      onCancel: () => {
+        app.pendingColorPick = null;
+        app.socket?.emit('room:leave');
+        destroyRenderers();
+        app.room = null;
+        app.gameState = null;
+        app.screen = 'home';
+        render();
+      },
+    });
+    return;
+  }
 
   if (app.showSettingsModal) {
     const closeSettings = () => {
@@ -2248,9 +3060,11 @@ function renderGameModals() {
     document.getElementById('ig-exit-game').onclick = () => {
       if (confirm('¿Salir de la partida actual?')) {
         app.showSettingsModal = false;
+        app.localPaused = false;
+        app.pendingColorPick = null;
+        app.showCodiciaPayModal = false;
+        if (app.transport === 'online') app.socket?.emit('room:leave');
         destroyRenderers();
-        app.socket?.disconnect();
-        app.socket = null;
         app.room = null;
         app.gameState = null;
         app.screen = 'home';
@@ -2302,6 +3116,113 @@ function renderGameModals() {
     renderRulesModal(modalRoot, st);
     return;
   }
+  if (app.showCodiciaPayModal && st?.winner && app.room) {
+    renderCodiciaPaymentFormModal(modalRoot, {
+      gameState: st,
+      room: app.room,
+      initialProfile: loadBankProfile(),
+      onSubmit: ({ fullName, bankName, accountNumber, remember }) => {
+        if (remember) saveBankProfile({ fullName, bankName, accountNumber });
+        else clearBankProfile();
+
+        app.socket?.emit(
+          'codicia:sendPaymentInfo',
+          { fullName, bankName, accountNumber },
+          (res) => {
+            if (!res?.ok) {
+              showToast(res?.error || 'No se pudo enviar el cobro.', 'danger');
+              return;
+            }
+            app.showCodiciaPayModal = false;
+            showToast(
+              res.sentCount > 0
+                ? `💸 Datos de cobro enviados a ${res.sentCount} jugador(es).`
+                : 'Ningún jugador tenía saldo negativo pendiente.',
+              'success',
+              3600
+            );
+            renderGameModals();
+          }
+        );
+      },
+      onClose: () => {
+        app.showCodiciaPayModal = false;
+        renderGameModals();
+      },
+    });
+    return;
+  }
+
+  const isPausedNow =
+    (app.transport === 'local' && app.localPaused) ||
+    (app.transport === 'online' && app.room?.status === 'paused');
+  if (isPausedNow && !st?.winner) {
+    const isOnline = app.transport === 'online';
+    const host = isOnline ? isMeHost(app.room) : true;
+    renderPauseModal(modalRoot, {
+      mode: isOnline ? 'online' : 'local',
+      isHost: host,
+      pausedBy: app.room?.pausedBy || app.room?.hostName || 'Anfitrión',
+      roomCode: app.room?.code || '',
+      turnNumber: st?.turnNumber || 1,
+      onResume: () => {
+        playSound('click');
+        if (isOnline) {
+          if (host) app.socket?.emit('room:resume');
+        } else {
+          app.localPaused = false;
+          renderGameModals();
+          updateGameUI();
+          scheduleLocalNpc();
+        }
+      },
+      onSaveForLater: () => {
+        playSound('summon');
+        if (isOnline) {
+          app.socket?.emit('room:saveForLater', { clientId: app.clientId }, (res) => {
+            if (!res?.ok || !res.snapshot) {
+              showToast(res?.error || 'No se pudo guardar la partida.', 'danger');
+              return;
+            }
+            saveOnlineMatch(res.snapshot);
+            destroyRenderers();
+            app.room = null;
+            app.gameState = null;
+            app.screen = 'home';
+            app.homeTab = 'inicio';
+            render();
+            showToast(`💾 Sala ${res.snapshot.originalCode} guardada. Reanúdala desde Inicio.`, 'success', 4200);
+          });
+        } else {
+          saveLocalMatch(app.gameState, app.localConfig);
+          app.localPaused = false;
+          destroyRenderers();
+          app.gameState = null;
+          app.screen = 'home';
+          app.homeTab = 'inicio';
+          render();
+          showToast('💾 Partida guardada. Reanúdala desde Inicio.', 'success', 3800);
+        }
+      },
+      onOpenSettings: () => {
+        app.showSettingsModal = true;
+        renderGameModals();
+      },
+      onExit: () => {
+        if (confirm('¿Salir de la partida sin guardar?')) {
+          app.localPaused = false;
+          if (isOnline) app.socket?.emit('room:leave');
+          destroyRenderers();
+          app.room = null;
+          app.gameState = null;
+          app.screen = 'home';
+          render();
+        }
+      },
+    });
+    return;
+  }
+
   if (!st) {
     modalRoot.innerHTML = '';
     return;
@@ -2417,6 +3338,18 @@ function renderGameModals() {
           </div>
 
           <div class="victory-actions">
+            ${
+              app.transport === 'online' && st.modes.codicia && getMyAssignedColor() === st.winner
+                ? `<button type="button" class="neu-btn" id="btn-send-codicia-pay">
+                    ${app.room?.codiciaPaymentsSent ? t('resendCodiciaPay') : t('sendCodiciaPay')}
+                  </button>`
+                : ''
+            }
+            ${
+              app.transport === 'online' && app.room?.rematchContext
+                ? `<button type="button" class="btn" id="btn-victory-rematch">${t('rematchBtn')}</button>`
+                : ''
+            }
             <button class="btn" id="btn-share-victory">${t('shareVictory')}</button>
             <button class="btn btn-primary" id="btn-play-again">${t('playAgain')}</button>
           </div>
@@ -2557,6 +3490,19 @@ function renderGameModals() {
       } catch {}
     };
 
+    document.getElementById('btn-send-codicia-pay')?.addEventListener('click', () => {
+      playSound('click');
+      app.showCodiciaPayModal = true;
+      renderGameModals();
+    });
+
+    document.getElementById('btn-victory-rematch')?.addEventListener('click', () => {
+      playSound('summon');
+      if (app.room?.rematchContext) {
+        requestRematchFromContext(app.room.rematchContext);
+      }
+    });
+
     document.getElementById('btn-play-again').onclick = () => {
       if (app.transport === 'online') app.socket?.emit('room:playAgain');
       else {
@@ -2650,7 +3596,7 @@ function renderController() {
   const myColor = getMyAssignedColor();
   const st = room.gameState;
 
-  if (room.status === 'lobby' || !st) {
+  if (room.status === 'lobby' || room.status === 'resuming' || !st) {
     appEl.innerHTML = `
       <div class="controller-screen">
         <div class="controller-header">
@@ -2744,8 +3690,14 @@ function renderController() {
         </div>
 
         ${
-          st.winner
+          room.status === 'paused'
             ? `<div class="surface-card" style="width:100%;text-align:center;">
+                <div style="font-size:2rem;">⏸</div>
+                <h3 class="font-display" style="color:var(--brand-gold-light);margin-top:4px;">Partida en Pausa</h3>
+                <p style="font-size:0.86rem;color:var(--label-secondary);margin-top:4px;">Pausada por ${escapeHtml(room.pausedBy || room.hostName || 'Anfitrión')}</p>
+              </div>`
+            : st.winner
+              ? `<div class="surface-card" style="width:100%;text-align:center;">
                 <div style="font-size:2.4rem;">${ICONS.goalStar}</div>
                 <h2 class="font-display">¡${st.playerNames[st.winner]} Ganó!</h2>
                 <button class="neu-btn" style="width:100%;margin-top:14px;" id="btn-ctrl-again">${t('playAgain')}</button>
@@ -2765,6 +3717,10 @@ function renderController() {
                         ${st.movablePawnIds
                           .map((pid) => {
                             const hint = st.movablePawnHints?.[pid] || { label: pid, detail: 'Mover ficha', tag: 'Mover', actionType: 'move', pawnNumber: '' };
+                            const use3dNames = app.viewMode === '3d';
+                            const pawnTitle = use3dNames
+                              ? hint.characterName || hint.label || pid
+                              : hint.label2d || `Ficha #${hint.pawnNumber || ''}`;
                             const cardCls =
                               hint.actionType === 'capture'
                                 ? 'is-capture'
@@ -2785,10 +3741,10 @@ function renderController() {
                               <button class="pawn-pick-btn ${cardCls}" style="--p-color:${activeTheme.hex}" data-c-pawn="${pid}">
                                 <div style="display:flex;align-items:center;gap:12px;">
                                   <div class="pawn-mini-avatar" style="background-image:url('/assets/pawns/${activeColor}.png'), url('${activeTheme.pawnImg}');--p-color:${activeTheme.hex};">
-                                    #${hint.pawnNumber || ''}
+                                    ${use3dNames ? crestBadgeHTML(activeColor) : `#${hint.pawnNumber || ''}`}
                                   </div>
                                   <div>
-                                    <div style="font-weight:700;font-size:0.96rem;">${hint.label}</div>
+                                    <div style="font-weight:700;font-size:0.96rem;">${escapeHtml(pawnTitle)}</div>
                                     <div style="font-size:0.82rem;color:var(--label-secondary);">${hint.detail}</div>
                                   </div>
                                 </div>
@@ -2887,18 +3843,67 @@ function renderController() {
   document.getElementById('c-entry-no')?.addEventListener('click', () => dispatchAction('entryDecision', { enterMeta: false }));
 
   document.getElementById('btn-shake-toggle')?.addEventListener('click', async () => {
-    if (!app.shakeEnabled && typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
-      try { await DeviceMotionEvent.requestPermission(); } catch {}
+    if (!app.shakeEnabled) {
+      if (!window.isSecureContext) {
+        showToast(
+          'Agitar requiere HTTPS (en red local HTTP el navegador bloquea el acelerómetro). Usa el botón TIRAR o entra por HTTPS.',
+          'warn',
+          5000
+        );
+        return;
+      }
+      if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+        try {
+          const perm = await DeviceMotionEvent.requestPermission();
+          if (perm !== 'granted') {
+            showToast('Permiso de movimiento denegado en este navegador.', 'warn');
+            return;
+          }
+        } catch {
+          showToast('Permiso de movimiento denegado en este navegador.', 'warn');
+          return;
+        }
+      }
     }
     app.shakeEnabled = !app.shakeEnabled;
+    try { localStorage.setItem(SAVED_SHAKE_KEY, String(app.shakeEnabled)); } catch {}
     render();
   });
 
   // Alternar entre Vara Mágica (Giroscopio) y Cetro Táctil (Deslizar en pantalla)
   const setPointerMode = async (mode) => {
     const next = app.pointerMode === mode ? 'off' : mode;
-    if (next === 'wand' && typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-      try { await DeviceOrientationEvent.requestPermission(); } catch {}
+    if (next === 'wand') {
+      if (!window.isSecureContext) {
+        showToast(
+          'La Vara Mágica (giroscopio) requiere HTTPS. En red local HTTP usa Cetro Táctil.',
+          'warn',
+          5200
+        );
+        return;
+      }
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        try {
+          const perm = await DeviceOrientationEvent.requestPermission();
+          if (perm !== 'granted') {
+            showToast('Permiso de giroscopio denegado. Usa Cetro Táctil.', 'warn');
+            return;
+          }
+        } catch {
+          showToast('Permiso de giroscopio denegado. Usa Cetro Táctil.', 'warn');
+          return;
+        }
+      }
+      app.wandHasSensorData = false;
+      setTimeout(() => {
+        if (app.pointerMode === 'wand' && !app.wandHasSensorData && app.screen === 'controller') {
+          showToast(
+            'Este dispositivo/navegador no envió datos de giroscopio. Prueba Cetro Táctil.',
+            'warn',
+            4500
+          );
+        }
+      }, 1800);
     }
     app.pointerMode = next;
     app.wiiCalib = null;
@@ -2936,22 +3941,42 @@ function renderController() {
   const pad = document.getElementById('wii-trackpad');
   if (pad) {
     let lastTouch = null;
+    let downPos = null;
+    let downAt = 0;
+    let movedDist = 0;
+    pad.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
     pad.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
       lastTouch = { x: e.clientX, y: e.clientY };
-      pad.setPointerCapture(e.pointerId);
+      downPos = { x: e.clientX, y: e.clientY };
+      downAt = performance.now();
+      movedDist = 0;
+      try { pad.setPointerCapture(e.pointerId); } catch {}
     });
     pad.addEventListener('pointermove', (e) => {
       if (!lastTouch || app.pointerMode !== 'scepter') return;
-      const dx = (e.clientX - lastTouch.x) * 0.55;
-      const dy = (e.clientY - lastTouch.y) * 0.55;
+      e.preventDefault();
+      const rawDx = e.clientX - lastTouch.x;
+      const rawDy = e.clientY - lastTouch.y;
+      movedDist += Math.hypot(rawDx, rawDy);
       lastTouch = { x: e.clientX, y: e.clientY };
+      const dx = rawDx * 0.65;
+      const dy = rawDy * 0.65;
       app.wiiPos.x = Math.max(0, Math.min(100, app.wiiPos.x + dx));
       app.wiiPos.y = Math.max(0, Math.min(100, app.wiiPos.y + dy));
       emitWiiPointerThrottled(activeColor, st.playerNames[focusColor] || app.playerName, app.wiiPos.x, app.wiiPos.y);
     });
-    pad.addEventListener('pointerup', () => {
+    const endTouch = (allowTap = false) => {
+      if (allowTap && downPos && movedDist < 8 && performance.now() - downAt < 280) {
+        if (navigator.vibrate) navigator.vibrate(35);
+        app.socket?.emit('remote:click', { x: app.wiiPos.x, y: app.wiiPos.y });
+      }
       lastTouch = null;
-    });
+      downPos = null;
+    };
+    pad.addEventListener('pointerup', () => endTouch(true));
+    pad.addEventListener('pointercancel', () => endTouch(false));
+    pad.addEventListener('lostpointercapture', () => endTouch(false));
   }
 }
 
@@ -2972,6 +3997,7 @@ function emitWiiPointerThrottled(color, name, x, y) {
 window.addEventListener('deviceorientation', (e) => {
   if (app.pointerMode !== 'wand' || app.screen !== 'controller') return;
   if (e.alpha == null || e.beta == null) return;
+  app.wandHasSensorData = true;
   if (!app.wiiCalib) {
     app.wiiCalib = { alpha: e.alpha, beta: e.beta };
   }
@@ -3017,16 +4043,33 @@ window.addEventListener('devicemotion', (e) => {
 
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
-    if (app.showRulesModal || app.showBoardModal || app.showQuickJoinModal || app.showSettingsModal) {
+    if (
+      app.showRulesModal ||
+      app.showBoardModal ||
+      app.showQuickJoinModal ||
+      app.showSettingsModal ||
+      app.showSavedMatchesModal ||
+      app.showNotificationsModal ||
+      app.showCodiciaPayModal
+    ) {
       app.showRulesModal = false;
       app.showBoardModal = false;
       app.showQuickJoinModal = false;
       app.showSettingsModal = false;
+      app.showSavedMatchesModal = false;
+      app.showNotificationsModal = false;
+      app.showCodiciaPayModal = false;
       const roots = ['modal-root', 'home-modal-root', 'setup-modal-root', 'lobby-modal-root'];
       roots.forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.innerHTML = '';
       });
+      if (app.screen === 'game') renderGameModals();
+    } else if (app.screen === 'game' && app.transport === 'local' && app.localPaused) {
+      app.localPaused = false;
+      renderGameModals();
+      updateGameUI();
+      scheduleLocalNpc();
     }
     return;
   }
@@ -3071,18 +4114,31 @@ function render() {
     app.transport = 'online';
     app.role = role;
     const socket = ensureSocket();
-    socket.emit('room:join', { code: roomCode.toUpperCase(), role, playerName: 'Teléfono' }, (res) => {
-      if (res?.ok) {
-        app.room = res.room;
-        app.gameState = res.room.gameState;
-        app.mySocketId = res.socketId;
-        app.screen = role === 'controller' ? 'controller' : res.room.status === 'playing' ? 'game' : 'lobby';
-        render();
-      } else {
-        render();
+    socket.emit(
+      'room:join',
+      { code: roomCode.toUpperCase(), role, playerName: role === 'controller' ? 'Teléfono' : app.playerName, clientId: app.clientId },
+      (res) => {
+        if (res?.ok) {
+          app.room = res.room;
+          app.gameState = res.room.gameState;
+          app.mySocketId = res.socketId;
+          if (res.needsColorPick) {
+            app.pendingColorPick = { room: res.room, previousColor: res.previousColor || null };
+          }
+          app.screen =
+            role === 'controller'
+              ? 'controller'
+              : res.room.status === 'playing' || res.room.status === 'paused'
+                ? 'game'
+                : 'lobby';
+          render();
+        } else {
+          render();
+        }
       }
-    });
+    );
   } else {
+    ensureSocket();
     render();
   }
 })();

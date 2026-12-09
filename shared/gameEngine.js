@@ -1,4 +1,5 @@
 import { BOARD_MAP, EPIC_ABILITIES, PLAYER_COLORS, getPawnCoords } from './boardData.js';
+import { getPawnCharacterName } from './modelsCatalog.js';
 
 const INF_USES = -1; // Serializable representation of Infinity
 
@@ -93,10 +94,21 @@ export function createInitialState(config = {}) {
     };
 
     const cfgModel = config.playerModels?.[color] || defaultModelByColor[color] || { modelId: 'classic', paintStyle: 'miniature' };
+    const resolvedModelId = cfgModel.modelId || 'classic';
+    let normalizedPerPawn = null;
+    if (Array.isArray(cfgModel.perPawn)) {
+      normalizedPerPawn = cfgModel.perPawn.slice(0, numPawnsPerPlayer);
+      while (normalizedPerPawn.length < numPawnsPerPlayer) {
+        normalizedPerPawn.push(null);
+      }
+      if (!normalizedPerPawn.some((x) => x && x !== resolvedModelId)) {
+        normalizedPerPawn = null;
+      }
+    }
     playerModels[color] = {
-      modelId: cfgModel.modelId || 'classic',
+      modelId: resolvedModelId,
       paintStyle: cfgModel.paintStyle || 'miniature',
-      perPawn: Array.isArray(cfgModel.perPawn) ? cfgModel.perPawn.slice(0, 5) : null,
+      perPawn: normalizedPerPawn,
     };
 
     for (let i = 0; i < numPawnsPerPlayer; i++) {
@@ -145,6 +157,7 @@ export function createInitialState(config = {}) {
     startPoints,
     consecutiveSixes,
     lastMovedPawnId: null,
+    lastMovedPawnByColor: Object.fromEntries(playerColors.map((c) => [c, null])),
     isSplittingMove: false,
     splitMoves: [],
     firstPawnMovedInSplit: null,
@@ -247,52 +260,144 @@ function updatePlayerProgressLevel(state, color, events) {
   }
 }
 
-export function calculateNewPawnPosition(state, pawnToMove, numeroDado) {
-  const newPawn = { ...pawnToMove };
-  if (newPawn.state === 'base') {
-    newPawn.state = 'general';
-    newPawn.pathIndex = state.startPoints[newPawn.color];
-  } else if (newPawn.state === 'general') {
-    const entryPoint = state.entryPoints[newPawn.color];
-    const currentIdx = newPawn.pathIndex;
-    const pathLength = BOARD_MAP.generalPath.length;
-    const stepsToEntry = entryPoint >= currentIdx ? entryPoint - currentIdx : pathLength - currentIdx + entryPoint;
-    if (numeroDado > stepsToEntry) {
-      newPawn.state = 'final';
-      newPawn.pathIndex = numeroDado - stepsToEntry - 1;
-    } else {
-      newPawn.pathIndex = (currentIdx + numeroDado) % pathLength;
-    }
-  } else if (newPawn.state === 'final') {
-    const finalPathLength = BOARD_MAP.finalPaths[newPawn.color].length;
-    const goalIndex = finalPathLength - 1;
-    const newRawIndex = newPawn.pathIndex + numeroDado;
+function simulatePawnSteps(state, pawnToMove, numeroDado) {
+  const pathSteps = [];
+  const color = pawnToMove.color;
+  const generalLen = BOARD_MAP.generalPath.length;
+  const finalLen = BOARD_MAP.finalPaths[color].length;
+  const goalIndex = finalLen - 1;
+  const entryPoint = state.entryPoints[color];
+  const level = state.playerLevels[color] || 0;
+  const noRebound = state.modes.progreso && level >= 3;
 
-    if (newRawIndex === goalIndex) {
-      newPawn.state = 'finished';
-      newPawn.finished = true;
-      newPawn.pathIndex = goalIndex;
-    } else if (newRawIndex > goalIndex) {
-      const level = state.playerLevels[newPawn.color] || 0;
-      if (state.modes.progreso && level >= 3) {
-        newPawn.state = 'finished';
-        newPawn.finished = true;
-        newPawn.pathIndex = goalIndex;
+  if (pawnToMove.state === 'base') {
+    const startIdx = state.startPoints[color];
+    return {
+      newPawn: { ...pawnToMove, state: 'general', pathIndex: startIdx },
+      pathSteps: [{ state: 'general', pathIndex: startIdx }],
+    };
+  }
+
+  let curState = pawnToMove.state;
+  let curIdx = pawnToMove.pathIndex;
+  let dir = 1; // +1 forward, -1 rebounding backward in final path
+
+  for (let s = 1; s <= numeroDado; s++) {
+    if (curState === 'general') {
+      if (dir === -1) {
+        curIdx = (curIdx - 1 + generalLen) % generalLen;
+        pathSteps.push({ state: 'general', pathIndex: curIdx });
+      } else if (curIdx === entryPoint) {
+        curState = 'final';
+        curIdx = 0;
+        dir = 1;
+        pathSteps.push({ state: 'final', pathIndex: 0 });
       } else {
-        const overshoot = newRawIndex - goalIndex;
-        newPawn.pathIndex = goalIndex - overshoot;
+        curIdx = (curIdx + 1) % generalLen;
+        pathSteps.push({ state: 'general', pathIndex: curIdx });
       }
-    } else {
-      newPawn.pathIndex = newRawIndex;
+    } else if (curState === 'final') {
+      const next = curIdx + dir;
+      if (next > goalIndex) {
+        if (noRebound) {
+          curIdx = goalIndex;
+          pathSteps.push({ state: 'final', pathIndex: goalIndex });
+          break;
+        } else {
+          dir = -1;
+          curIdx = goalIndex - 1;
+          pathSteps.push({ state: 'final', pathIndex: curIdx });
+        }
+      } else if (next < 0) {
+        curState = 'general';
+        curIdx = entryPoint;
+        pathSteps.push({ state: 'general', pathIndex: curIdx });
+      } else {
+        curIdx = next;
+        pathSteps.push({ state: 'final', pathIndex: curIdx });
+      }
     }
   }
-  return newPawn;
+
+  const newPawn = { ...pawnToMove, state: curState, pathIndex: curIdx };
+  if (curState === 'final' && curIdx === goalIndex) {
+    newPawn.state = 'finished';
+    newPawn.finished = true;
+    newPawn.pathIndex = goalIndex;
+  }
+
+  return { newPawn, pathSteps };
+}
+
+function countPawnsAtSquare(state, sqState, pathIndex, color, excludePawnId = null) {
+  if (sqState === 'general') {
+    return state.pawns.filter(
+      (p) => p.id !== excludePawnId && p.state === 'general' && p.pathIndex === pathIndex
+    ).length;
+  }
+  if (sqState === 'final') {
+    return state.pawns.filter(
+      (p) =>
+        p.id !== excludePawnId &&
+        p.state === 'final' &&
+        !p.finished &&
+        p.color === color &&
+        p.pathIndex === pathIndex
+    ).length;
+  }
+  return 0;
+}
+
+function isStepSequenceLegal(state, pawn, pathSteps, finalNewPawn) {
+  if (!pathSteps || pathSteps.length === 0) return false;
+  // Casillas intermedias (no se puede saltar una barricada de 3 fichas)
+  for (let i = 0; i < pathSteps.length - 1; i++) {
+    const step = pathSteps[i];
+    if (countPawnsAtSquare(state, step.state, step.pathIndex, pawn.color, pawn.id) >= 3) {
+      return false;
+    }
+  }
+  // Casilla destino (si corona la meta 'finished' no aplica límite de 3)
+  if (!finalNewPawn.finished && finalNewPawn.state !== 'finished') {
+    if (countPawnsAtSquare(state, finalNewPawn.state, finalNewPawn.pathIndex, pawn.color, pawn.id) >= 3) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function simulateGeneralCircleOnly(state, pawn, numeroDado) {
+  const generalLen = BOARD_MAP.generalPath.length;
+  const pathSteps = [];
+  let curIdx = pawn.pathIndex;
+  for (let s = 1; s <= numeroDado; s++) {
+    curIdx = (curIdx + 1) % generalLen;
+    pathSteps.push({ state: 'general', pathIndex: curIdx });
+  }
+  const newPawn = { ...pawn, state: 'general', pathIndex: curIdx };
+  return { newPawn, pathSteps };
+}
+
+function isNexusFull(state) {
+  return state.pawns.filter((p) => p.state === 'portal' || p.state === 'portal-nexus').length >= 3;
+}
+
+export function calculateNewPawnPosition(state, pawnToMove, numeroDado) {
+  if (
+    pawnToMove.state === 'base' ||
+    pawnToMove.state === 'general' ||
+    pawnToMove.state === 'final'
+  ) {
+    return simulatePawnSteps(state, pawnToMove, numeroDado).newPawn;
+  }
+  return { ...pawnToMove };
 }
 
 export function findMovablePawns(state, numeroDado, playerColor, originalRoll, isSplit = false) {
   const movablePawns = [];
   const playerAbility = state.playerAbilities[playerColor] || {};
   const pawnsToConsider = state.pawns.filter((p) => p.color === playerColor && !p.finished && p.state !== 'finished');
+  const nexusFull = isNexusFull(state);
 
   for (const pawn of pawnsToConsider) {
     if (isSplit && (pawn.state === 'base' || pawn.id === state.firstPawnMovedInSplit)) {
@@ -318,39 +423,47 @@ export function findMovablePawns(state, numeroDado, playerColor, originalRoll, i
         }
       }
     } else if (pawn.state === 'portal-nexus') {
-      if (originalRoll === 1 || originalRoll === 6) {
-        movablePawns.push(pawn);
+      // No se puede salir del Nexo usando un sub-movimiento dividido
+      if (!isSplit && (originalRoll === 1 || originalRoll === 6)) {
+        const endPortalId = BOARD_MAP.portalLinks[pawn.originPortalId];
+        const endIdx = BOARD_MAP.generalPath.findIndex((c) => c.isPortal === endPortalId);
+        const targetIdx = endIdx >= 0 ? endIdx : state.startPoints[playerColor];
+        const pawnsOnExit = state.pawns.filter((p) => p.state === 'general' && p.pathIndex === targetIdx);
+        if (pawnsOnExit.length < 3) {
+          movablePawns.push(pawn);
+        }
       }
     } else if (pawn.state !== 'portal') {
-      let isPathBlocked = false;
-      if (pawn.state === 'general') {
-        for (let i = 1; i < numeroDado; i++) {
-          const checkIndex = (pawn.pathIndex + i) % BOARD_MAP.generalPath.length;
-          const pawnsOnSquare = state.pawns.filter((p) => p.state === 'general' && p.pathIndex === checkIndex);
-          if (pawnsOnSquare.length >= 3) {
-            isPathBlocked = true;
-            break;
-          }
+      const sim = simulatePawnSteps(state, pawn, numeroDado);
+      let canMove = isStepSequenceLegal(state, pawn, sim.pathSteps, sim.newPawn);
+
+      // Si el camino entrando a meta está bloqueado por barricada en finalPath, un humano también podría seguir girando por generalPath si esa ruta es legal
+      if (!canMove && pawn.state === 'general' && !state.playerIsNpc[playerColor]) {
+        const entryPoint = state.entryPoints[playerColor];
+        const crossesEntry =
+          pawn.pathIndex === entryPoint ||
+          sim.pathSteps.some((st) => st.state === 'final');
+        if (crossesEntry) {
+          const circleSim = simulateGeneralCircleOnly(state, pawn, numeroDado);
+          canMove = isStepSequenceLegal(state, pawn, circleSim.pathSteps, circleSim.newPawn);
         }
       }
 
-      if (!isPathBlocked) {
-        const newPos = calculateNewPawnPosition(state, pawn, numeroDado);
-        if (newPos.state !== 'finished') {
-          let pawnsOnDestination = [];
-          if (newPos.state === 'general') {
-            pawnsOnDestination = state.pawns.filter((p) => p.state === 'general' && p.pathIndex === newPos.pathIndex);
-          } else if (newPos.state === 'final') {
-            pawnsOnDestination = state.pawns.filter(
-              (p) => p.state === 'final' && p.color === newPos.color && p.pathIndex === newPos.pathIndex
-            );
-          }
-          if (pawnsOnDestination.length < 3) {
-            movablePawns.push(pawn);
-          }
-        } else {
-          movablePawns.push(pawn);
+      // Si el avance normal está bloqueado pero la ficha está en un portal con entrada válida al Nexo (no lleno y no split)
+      if (!canMove && pawn.state === 'general' && !isSplit && !nexusFull) {
+        const sq = BOARD_MAP.generalPath[pawn.pathIndex];
+        const canPortal =
+          sq?.isPortal &&
+          (originalRoll === 1 ||
+            originalRoll === 6 ||
+            (state.modes.epic && playerAbility.name === 'El Loco de los Portales' && hasUses(playerAbility)));
+        if (canPortal) {
+          canMove = true;
         }
+      }
+
+      if (canMove) {
+        movablePawns.push(pawn);
       }
     }
   }
@@ -360,8 +473,11 @@ export function findMovablePawns(state, numeroDado, playerColor, originalRoll, i
 
 function buildPawnHints(state, movablePawns, numeroDado) {
   const hints = {};
+  const nexusFull = isNexusFull(state);
   for (const pawn of movablePawns) {
-    const label = `Ficha #${pawn.index + 1}`;
+    const characterName = getPawnCharacterName(state.playerModels, pawn.color, pawn.index);
+    const label2d = `Ficha #${pawn.index + 1}`;
+    const label = characterName;
     let detail = '';
     let tag = 'Avanzar';
     let actionType = 'move';
@@ -388,6 +504,10 @@ function buildPawnHints(state, movablePawns, numeroDado) {
         detail = '¡Llega exacto y corona la Meta!';
         tag = '👑 ¡META!';
         actionType = 'goal';
+      } else if (dest.state === 'general') {
+        detail = `Rebota fuera del camino final (casilla ${dest.pathIndex + 1})`;
+        tag = '↩️ Rebote';
+        actionType = 'move';
       } else {
         detail = `Camino final (casilla ${pawn.pathIndex + 1} → ${dest.pathIndex + 1})`;
         tag = 'Meta';
@@ -395,18 +515,23 @@ function buildPawnHints(state, movablePawns, numeroDado) {
       }
     } else if (pawn.state === 'general') {
       const sq = BOARD_MAP.generalPath[pawn.pathIndex];
-      const dest = calculateNewPawnPosition(state, pawn, numeroDado);
+      const sim = simulatePawnSteps(state, pawn, numeroDado);
+      const normalLegal = isStepSequenceLegal(state, pawn, sim.pathSteps, sim.newPawn);
+      const dest = normalLegal ? sim.newPawn : simulateGeneralCircleOnly(state, pawn, numeroDado).newPawn;
       destCoords = getPawnCoords(dest);
 
       const ability = state.playerAbilities[pawn.color];
       const canPortal =
+        !state.isSplittingMove &&
+        !nexusFull &&
         sq?.isPortal &&
         (state.originalRoll === 1 ||
           state.originalRoll === 6 ||
           (state.modes.epic && ability?.name === 'El Loco de los Portales' && hasUses(ability)));
 
       if (canPortal) {
-        detail = 'En Portal — puedes entrar al Nexo o avanzar';
+        destCoords = normalLegal ? destCoords : BOARD_MAP.portalGeneral;
+        detail = normalLegal ? 'En Portal — puedes entrar al Nexo o avanzar' : 'En Portal — entrar al Nexo Central';
         tag = '🌀 Portal';
         actionType = 'portal';
       } else if (dest.state === 'general') {
@@ -438,6 +563,8 @@ function buildPawnHints(state, movablePawns, numeroDado) {
     hints[pawn.id] = {
       pawnId: pawn.id,
       pawnNumber: pawn.index + 1,
+      characterName,
+      label2d,
       label,
       detail,
       tag,
@@ -527,12 +654,19 @@ export function rollDice(state, explicitRoll = null) {
   if (state.consecutiveSixes[color] === 3) {
     state.consecutiveSixes[color] = 0;
     let returnedPawnId = null;
-    if (state.lastMovedPawnId) {
-      const pawnToReturn = state.pawns.find((p) => p.id === state.lastMovedPawnId);
+    const candidateId =
+      state.lastMovedPawnByColor?.[color] ||
+      (state.lastMovedPawnId?.startsWith(`${color}-`) ? state.lastMovedPawnId : null);
+    if (candidateId) {
+      const pawnToReturn = state.pawns.find((p) => p.id === candidateId && p.color === color);
       if (pawnToReturn && pawnToReturn.state !== 'base' && !pawnToReturn.finished) {
         pawnToReturn.state = 'base';
         pawnToReturn.pathIndex = pawnToReturn.index;
         pawnToReturn.finished = false;
+        pawnToReturn.originPortalId = null;
+        if (state.shieldedPawnId === pawnToReturn.id) {
+          state.shieldedPawnId = null;
+        }
         returnedPawnId = pawnToReturn.id;
         updatePlayerProgressLevel(state, pawnToReturn.color, events);
       }
@@ -552,29 +686,40 @@ export function rollDice(state, explicitRoll = null) {
   state.diceRoll = moveAmount;
   state.grantExtraTurn = finalRoll === 6;
 
-  // Maestro Estratégico (solo humanos; NPCs eligen normal o split)
-  const activePawns = state.pawns.filter(
-    (p) => p.color === color && (p.state === 'general' || p.state === 'final' || p.state === 'portal-nexus')
-  ).length;
-  const canUseStrategic =
+  // Maestro Estratégico (humanos reciben modal de decisión; Bots evalúan si les conviene dividir)
+  const splitEligiblePawns = state.pawns.filter(
+    (p) => p.color === color && (p.state === 'general' || p.state === 'final')
+  );
+  if (
     state.modes.epic &&
     ability?.name === 'Maestro Estratégico' &&
-    activePawns >= 2 &&
-    finalRoll % 2 === 0 &&
-    !state.playerIsNpc[color];
-
-  if (canUseStrategic) {
+    splitEligiblePawns.length >= 2 &&
+    finalRoll % 2 === 0
+  ) {
     const move1 = Math.floor(finalRoll / 2);
     const move2 = finalRoll - move1;
-    state.phase = 'decision_strategic';
-    state.pendingDecision = {
-      type: 'strategic',
-      normalMove: moveAmount,
-      split1: move1,
-      split2: move2,
-    };
-    events.push({ type: 'decision_required', color, decision: state.pendingDecision });
-    return { state, events };
+    const splitMovable = findMovablePawns(state, move1, color, finalRoll, true);
+    if (splitMovable.length >= 2) {
+      if (state.playerIsNpc[color]) {
+        if (shouldNpcSplitMove(state, color, moveAmount, move1, splitMovable)) {
+          state.isSplittingMove = true;
+          state.splitMoves = [move1, move2];
+          events.push({ type: 'ability_triggered', color, ability: 'Maestro Estratégico', detail: `${move1} + ${move2}` });
+          setMovablePhase(state, move1, finalRoll, true, events);
+          return { state, events };
+        }
+      } else {
+        state.phase = 'decision_strategic';
+        state.pendingDecision = {
+          type: 'strategic',
+          normalMove: moveAmount,
+          split1: move1,
+          split2: move2,
+        };
+        events.push({ type: 'decision_required', color, decision: state.pendingDecision });
+        return { state, events };
+      }
+    }
   }
 
   setMovablePhase(state, moveAmount, finalRoll, false, events);
@@ -611,11 +756,12 @@ export function activateShield(state, pawnId) {
   }
   state.shieldedPawnId = pawn.id;
   events.push({ type: 'shield_activated', color, pawnId: pawn.id });
-  state.lastMessage = { main: '🛡️ Escudo Activado', sub: `Ficha #${pawn.index + 1} protegida`, type: 'ability' };
+  const pawnName = getPawnCharacterName(state.playerModels, pawn.color, pawn.index);
+  state.lastMessage = { main: '🛡️ Escudo Activado', sub: `${pawnName} protegido`, type: 'ability' };
   return { state, events };
 }
 
-function registerCaptureScoring(state, capturerColor, victimColor) {
+function registerCaptureScoring(state, capturerColor, victimColor, countForDominacion = true) {
   if (state.modes.codicia) {
     state.captureLog[capturerColor][victimColor] = (state.captureLog[capturerColor][victimColor] || 0) + 1;
     state.debts[victimColor][capturerColor] = (state.debts[victimColor][capturerColor] || 0) + state.pawnValue;
@@ -623,10 +769,10 @@ function registerCaptureScoring(state, capturerColor, victimColor) {
     state.earnings[capturerColor] = (state.earnings[capturerColor] || 0) + state.pawnValue;
     state.earnings[victimColor] = (state.earnings[victimColor] || 0) - state.pawnValue;
   }
-  if (state.modes.dominacion) {
+  if (state.modes.dominacion && countForDominacion) {
     state.scores.dominacion[capturerColor] = (state.scores.dominacion[capturerColor] || 0) + 1;
     const target = state.dominacionTarget || 11;
-    if (state.scores.dominacion[capturerColor] >= target) {
+    if (state.scores.dominacion[capturerColor] >= target && !state.winner) {
       state.winner = capturerColor;
     }
   }
@@ -652,7 +798,8 @@ function applyReactiveAbilities(state, movedPawn, events) {
       movedPawn.state = 'base';
       movedPawn.pathIndex = movedPawn.index;
       movedPawn.finished = false;
-      state.grantExtraTurn = true;
+      movedPawn.originPortalId = null;
+      // NO otorgar state.grantExtraTurn = true: el turno activo es de la víctima recién eliminada
       if (state.stats?.[ownerColor]) state.stats[ownerColor].captures++;
       if (state.stats?.[movedPawn.color]) state.stats[movedPawn.color].deaths++;
       registerCaptureScoring(state, ownerColor, movedPawn.color);
@@ -693,6 +840,7 @@ function executeCapture(state, capturerPawn, victimPawn, events) {
   victimPawn.state = 'base';
   victimPawn.pathIndex = victimPawn.index;
   victimPawn.finished = false;
+  victimPawn.originPortalId = null;
   state.grantExtraTurn = true;
 
   if (state.stats?.[capturerPawn.color]) state.stats[capturerPawn.color].captures++;
@@ -733,34 +881,51 @@ function checkCaptureInNexus(state, movedPawn, events) {
   }
 }
 
+function finalizeMatchVictory(state, winnerColor, events) {
+  state.winner = winnerColor;
+
+  // Banquete del Ganador (Codicia): suma al ganador (y resta a cada enemigo) todas las fichas enemigas activas en el tablero
+  if (state.modes.codicia && !state.winnersFeastApplied) {
+    state.winnersFeastApplied = true;
+    const victims = state.pawns.filter(
+      (p) => p.color !== winnerColor && p.state !== 'base' && !p.finished && p.state !== 'finished'
+    );
+    for (const v of victims) {
+      registerCaptureScoring(state, winnerColor, v.color, false);
+    }
+  }
+
+  state.isSplittingMove = false;
+  state.splitMoves = [];
+  state.firstPawnMovedInSplit = null;
+  state.pendingDecision = null;
+  state.movablePawnIds = [];
+  state.movablePawnHints = {};
+  state.phase = 'finished';
+  state.lastMessage = { main: `👑 ¡${state.playerNames[winnerColor]} GANA!`, sub: '¡La victoria es tuya!', type: 'goal' };
+  events.push({ type: 'winner', winner: winnerColor });
+}
+
 function checkWinCondition(state, events) {
   if (state.winner) {
-    state.phase = 'finished';
-    events.push({ type: 'winner', winner: state.winner });
+    finalizeMatchVictory(state, state.winner, events);
     return;
   }
   const color = getCurrentPlayerColor(state);
   const finishedCount = state.pawns.filter((p) => p.color === color && p.finished).length;
   if (finishedCount === state.numPawnsPerPlayer) {
-    state.winner = color;
-
-    // Winner's Feast: suma al ganador (y resta a cada enemigo) todas las fichas enemigas activas dentro del juego (sin incluir las de base ni las ya terminadas)
-    if (state.modes.codicia || state.modes.dominacion) {
-      const victims = state.pawns.filter(
-        (p) => p.color !== color && p.state !== 'base' && !p.finished && p.state !== 'finished'
-      );
-      for (const v of victims) {
-        registerCaptureScoring(state, color, v.color);
-      }
-    }
-    state.phase = 'finished';
-    state.lastMessage = { main: `👑 ¡${state.playerNames[color]} GANA!`, sub: '¡La victoria es tuya!', type: 'goal' };
-    events.push({ type: 'winner', winner: color });
+    finalizeMatchVictory(state, color, events);
   }
 }
 
 function finishMoveAndProceed(state, pawn, events) {
   updatePlayerProgressLevel(state, pawn.color, events);
+
+  // Si ya hay ganador (p. ej. por Dominación en este sub-movimiento o por Lanzador de Ataques), cerrar partida de inmediato
+  if (state.winner) {
+    checkWinCondition(state, events);
+    return;
+  }
 
   if (state.isSplittingMove) {
     state.firstPawnMovedInSplit = pawn.id;
@@ -780,97 +945,26 @@ function finishMoveAndProceed(state, pawn, events) {
   }
 }
 
+function recordLastMovedPawn(state, pawn) {
+  state.lastMovedPawnId = pawn.id;
+  if (!state.lastMovedPawnByColor) state.lastMovedPawnByColor = {};
+  state.lastMovedPawnByColor[pawn.color] = pawn.id;
+}
+
 function executeFinalPathMove(state, pawn, steps, enteringFromGeneral, events) {
-  const finalPath = BOARD_MAP.finalPaths[pawn.color];
-  const goalIndex = finalPath.length - 1;
-  const level = state.playerLevels[pawn.color] || 0;
-  const noRebound = state.modes.progreso && level >= 3;
-  const pathSteps = [];
+  // Simulación unificada 100% consistente con simulatePawnSteps
+  const startDummy = enteringFromGeneral
+    ? { ...pawn, state: 'general', pathIndex: state.entryPoints[pawn.color] }
+    : pawn;
+  const { newPawn, pathSteps } = simulatePawnSteps(state, startDummy, steps);
 
-  if (enteringFromGeneral) {
-    const targetIndex = steps - 1;
-    if (targetIndex > goalIndex && !noRebound) {
-      const overshoot = targetIndex - goalIndex;
-      const finalPosIndex = goalIndex - overshoot;
-      for (let i = 0; i <= goalIndex; i++) pathSteps.push({ state: 'final', pathIndex: i });
-      if (finalPosIndex < 0) {
-        const entryPointIndex = state.entryPoints[pawn.color];
-        for (let i = goalIndex - 1; i >= 0; i--) pathSteps.push({ state: 'final', pathIndex: i });
-        pathSteps.push({ state: 'general', pathIndex: entryPointIndex });
-        const stepsBack = Math.abs(finalPosIndex) - 1;
-        let cur = entryPointIndex;
-        for (let i = 0; i <= stepsBack; i++) {
-          cur = (entryPointIndex - (i + 1) + BOARD_MAP.generalPath.length) % BOARD_MAP.generalPath.length;
-          pathSteps.push({ state: 'general', pathIndex: cur });
-        }
-        pawn.state = 'general';
-        pawn.pathIndex = cur;
-      } else {
-        for (let i = goalIndex - 1; i >= finalPosIndex; i--) pathSteps.push({ state: 'final', pathIndex: i });
-        pawn.state = 'final';
-        pawn.pathIndex = finalPosIndex;
-      }
-    } else {
-      const clamped = Math.min(targetIndex, goalIndex);
-      for (let i = 0; i <= clamped; i++) pathSteps.push({ state: 'final', pathIndex: i });
-      pawn.state = clamped === goalIndex ? 'finished' : 'final';
-      pawn.pathIndex = clamped;
-      if (clamped === goalIndex) {
-        pawn.finished = true;
-        events.push({ type: 'pawn_finished', color: pawn.color, pawnId: pawn.id });
-        state.lastMessage = { main: '🏆 ¡A la Meta!', sub: `${state.playerNames[pawn.color]} coronó una ficha`, type: 'goal' };
-      }
-    }
-  } else {
-    let cur = pawn.pathIndex;
-    let dir = 1;
-    let kickedOut = false;
-    let kickedIdx = 0;
+  pawn.state = newPawn.state;
+  pawn.pathIndex = newPawn.pathIndex;
+  pawn.finished = Boolean(newPawn.finished);
 
-    for (let i = 1; i <= steps; i++) {
-      let next = cur + dir;
-      if (next > goalIndex) {
-        if (noRebound) {
-          cur = goalIndex;
-          pathSteps.push({ state: 'final', pathIndex: goalIndex });
-          break;
-        } else {
-          dir = -1;
-          next = goalIndex - 1;
-          pathSteps.push({ state: 'final', pathIndex: goalIndex });
-          pathSteps.push({ state: 'final', pathIndex: next });
-        }
-      } else if (next < 0) {
-        kickedOut = true;
-        const entryPointIndex = state.entryPoints[pawn.color];
-        pathSteps.push({ state: 'final', pathIndex: 0 });
-        pathSteps.push({ state: 'general', pathIndex: entryPointIndex });
-        const remaining = steps - i;
-        let gCur = entryPointIndex;
-        for (let j = 0; j <= remaining; j++) {
-          gCur = (entryPointIndex - (j + 1) + BOARD_MAP.generalPath.length) % BOARD_MAP.generalPath.length;
-          pathSteps.push({ state: 'general', pathIndex: gCur });
-        }
-        kickedIdx = gCur;
-        break;
-      } else {
-        pathSteps.push({ state: 'final', pathIndex: next });
-      }
-      cur = next;
-    }
-
-    if (kickedOut) {
-      pawn.state = 'general';
-      pawn.pathIndex = kickedIdx;
-    } else {
-      pawn.pathIndex = cur;
-      if (cur === goalIndex) {
-        pawn.state = 'finished';
-        pawn.finished = true;
-        events.push({ type: 'pawn_finished', color: pawn.color, pawnId: pawn.id });
-        state.lastMessage = { main: '🏆 ¡A la Meta!', sub: `${state.playerNames[pawn.color]} coronó una ficha`, type: 'goal' };
-      }
-    }
+  if (pawn.finished) {
+    events.push({ type: 'pawn_finished', color: pawn.color, pawnId: pawn.id });
+    state.lastMessage = { main: '🏆 ¡A la Meta!', sub: `${state.playerNames[pawn.color]} coronó una ficha`, type: 'goal' };
   }
 
   if (state.stats?.[pawn.color]) state.stats[pawn.color].stepsMoved += pathSteps.length;
@@ -884,8 +978,73 @@ function executeFinalPathMove(state, pawn, steps, enteringFromGeneral, events) {
   finishMoveAndProceed(state, pawn, events);
 }
 
+function handleGoalEntryOpportunity(state, pawn, remainingSteps, events) {
+  const entryDummy = { ...pawn, state: 'general', pathIndex: state.entryPoints[pawn.color] };
+  const enterSim = simulatePawnSteps(state, entryDummy, remainingSteps);
+  const canEnter = isStepSequenceLegal(state, pawn, enterSim.pathSteps, enterSim.newPawn);
+
+  const circleSim = simulateGeneralCircleOnly(state, entryDummy, remainingSteps);
+  const canCircle = isStepSequenceLegal(state, pawn, circleSim.pathSteps, circleSim.newPawn);
+
+  if (state.playerIsNpc[pawn.color]) {
+    if (canEnter) {
+      pawn.state = 'final';
+      executeFinalPathMove(state, pawn, remainingSteps, true, events);
+      return;
+    }
+    if (canCircle) {
+      executeCircleStepsFromEntry(state, pawn, remainingSteps, events);
+      return;
+    }
+    finishMoveAndProceed(state, pawn, events);
+    return;
+  }
+
+  // Humano: si ambas opciones son legales, mostrar modal decision_entry; si solo una es legal, ejecutar esa sin arriesgar romper barricada
+  if (canEnter && canCircle) {
+    state.phase = 'decision_entry';
+    state.movablePawnIds = [];
+    state.pendingDecision = {
+      type: 'entry',
+      pawnId: pawn.id,
+      remainingSteps,
+    };
+    events.push({ type: 'decision_required', color: pawn.color, decision: state.pendingDecision });
+    return;
+  }
+
+  if (canEnter) {
+    pawn.state = 'final';
+    executeFinalPathMove(state, pawn, remainingSteps, true, events);
+    return;
+  }
+
+  if (canCircle) {
+    executeCircleStepsFromEntry(state, pawn, remainingSteps, events);
+    return;
+  }
+
+  finishMoveAndProceed(state, pawn, events);
+}
+
+function executeCircleStepsFromEntry(state, pawn, remainingSteps, events) {
+  const pathLength = BOARD_MAP.generalPath.length;
+  const pathSteps = [];
+  let cur = pawn.pathIndex;
+  for (let i = 1; i <= remainingSteps; i++) {
+    cur = (cur + 1) % pathLength;
+    pathSteps.push({ state: 'general', pathIndex: cur });
+    pawn.pathIndex = cur;
+  }
+  if (state.stats?.[pawn.color]) state.stats[pawn.color].stepsMoved += pathSteps.length;
+  events.push({ type: 'pawn_moved', pawnId: pawn.id, color: pawn.color, steps: pathSteps });
+  const attacked = applyReactiveAbilities(state, pawn, events);
+  if (!attacked && !pawn.finished) checkCapture(state, pawn, events);
+  finishMoveAndProceed(state, pawn, events);
+}
+
 function executeNormalPawnMove(state, pawn, numeroDado, events) {
-  state.lastMovedPawnId = pawn.id;
+  recordLastMovedPawn(state, pawn);
 
   if (pawn.state === 'base') {
     const ability = state.playerAbilities[pawn.color];
@@ -903,6 +1062,7 @@ function executeNormalPawnMove(state, pawn, numeroDado, events) {
 
     pawn.state = 'general';
     pawn.pathIndex = state.startPoints[pawn.color];
+    pawn.originPortalId = null;
     state.playerState[pawn.color].firstSummoned = true;
     events.push({
       type: 'pawn_moved',
@@ -928,24 +1088,11 @@ function executeNormalPawnMove(state, pawn, numeroDado, events) {
     let cur = pawn.pathIndex;
     const pathSteps = [];
 
-    // BUGFIX: Si la ficha YA estaba parada exactamente en su casilla de entrada a la meta (◆),
-    // preguntar ANTES de avanzar por el camino general para que no la obligue a dar otra vuelta.
-    if (cur === entryPoint && !state.isSplittingMove && numeroDado > 0) {
-      if (state.playerIsNpc[pawn.color]) {
-        pawn.state = 'final';
-        executeFinalPathMove(state, pawn, numeroDado, true, events);
-        return;
-      } else {
-        state.phase = 'decision_entry';
-        state.movablePawnIds = [];
-        state.pendingDecision = {
-          type: 'entry',
-          pawnId: pawn.id,
-          remainingSteps: numeroDado,
-        };
-        events.push({ type: 'decision_required', color: pawn.color, decision: state.pendingDecision });
-        return;
-      }
+    // Si la ficha YA estaba parada exactamente en su casilla de entrada a la meta (◆),
+    // permitir entrar a meta (tanto en movimiento normal como en movimiento dividido Maestro Estratégico)
+    if (cur === entryPoint && numeroDado > 0) {
+      handleGoalEntryOpportunity(state, pawn, numeroDado, events);
+      return;
     }
 
     for (let i = 1; i <= numeroDado; i++) {
@@ -954,28 +1101,14 @@ function executeNormalPawnMove(state, pawn, numeroDado, events) {
       cur = next;
       pawn.pathIndex = cur;
 
-      if (cur === entryPoint && !state.isSplittingMove) {
+      if (cur === entryPoint) {
         const remainingSteps = numeroDado - i;
         if (remainingSteps === 0) break;
 
         if (state.stats?.[pawn.color]) state.stats[pawn.color].stepsMoved += pathSteps.length;
         events.push({ type: 'pawn_moved', pawnId: pawn.id, color: pawn.color, steps: pathSteps });
-
-        if (state.playerIsNpc[pawn.color]) {
-          pawn.state = 'final';
-          executeFinalPathMove(state, pawn, remainingSteps, true, events);
-          return;
-        } else {
-          state.phase = 'decision_entry';
-          state.movablePawnIds = [];
-          state.pendingDecision = {
-            type: 'entry',
-            pawnId: pawn.id,
-            remainingSteps,
-          };
-          events.push({ type: 'decision_required', color: pawn.color, decision: state.pendingDecision });
-          return;
-        }
+        handleGoalEntryOpportunity(state, pawn, remainingSteps, events);
+        return;
       }
     }
 
@@ -1010,7 +1143,7 @@ export function selectPawn(state, pawnId) {
     pawn.originPortalId = null;
     pawn.state = 'general';
     pawn.pathIndex = endIdx >= 0 ? endIdx : state.startPoints[color];
-    state.lastMovedPawnId = pawn.id;
+    recordLastMovedPawn(state, pawn);
     events.push({ type: 'portal_exit', pawnId: pawn.id, color, pathIndex: pawn.pathIndex });
     state.lastMessage = { main: '🌀 ¡Salida del Nexo!', sub: `${state.playerNames[color]} cruzó el portal`, type: 'portal' };
 
@@ -1020,14 +1153,33 @@ export function selectPawn(state, pawnId) {
     return { state, events };
   }
 
-  // ¿Está en un portal?
-  if (pawn.state === 'general') {
+  // ¿Está en un portal? (Solo si NO es sub-movimiento dividido y el Nexo tiene espacio < 3)
+  if (pawn.state === 'general' && !state.isSplittingMove && !isNexusFull(state)) {
     const sq = BOARD_MAP.generalPath[pawn.pathIndex];
     const canUsePortalAbility = state.modes.epic && ability?.name === 'El Loco de los Portales' && hasUses(ability);
     const naturalPortal = state.originalRoll === 1 || state.originalRoll === 6;
 
     if (sq?.isPortal && (naturalPortal || canUsePortalAbility)) {
+      const sim = simulatePawnSteps(state, pawn, state.diceRoll);
+      let normalLegal = isStepSequenceLegal(state, pawn, sim.pathSteps, sim.newPawn);
+      if (!normalLegal && !state.playerIsNpc[color]) {
+        const entryPoint = state.entryPoints[color];
+        const crossesEntry =
+          pawn.pathIndex === entryPoint || sim.pathSteps.some((st) => st.state === 'final');
+        if (crossesEntry) {
+          const circleSim = simulateGeneralCircleOnly(state, pawn, state.diceRoll);
+          normalLegal = isStepSequenceLegal(state, pawn, circleSim.pathSteps, circleSim.newPawn);
+        }
+      }
+
       if (state.playerIsNpc[color]) {
+        if (shouldNpcUsePortal(state, pawn, normalLegal, state.diceRoll)) {
+          return enterPortal(state, pawn, !naturalPortal, events);
+        }
+        executeNormalPawnMove(state, pawn, state.diceRoll, events);
+        return { state, events };
+      }
+      if (!normalLegal) {
         return enterPortal(state, pawn, !naturalPortal, events);
       }
       state.phase = 'decision_portal';
@@ -1047,11 +1199,15 @@ export function selectPawn(state, pawnId) {
 }
 
 function enterPortal(state, pawn, useAbility, events) {
-  const pawnsInNexus = state.pawns.filter((p) => p.state === 'portal' || p.state === 'portal-nexus');
-  if (pawnsInNexus.length >= 3) {
+  if (isNexusFull(state)) {
     events.push({ type: 'nexus_full', color: pawn.color });
-    state.lastMessage = { main: '¡Nexo Lleno!', sub: 'El portal te rechaza, elige otro movimiento', type: 'penalty' };
-    setMovablePhase(state, state.diceRoll, state.originalRoll, state.isSplittingMove, events);
+    state.lastMessage = { main: '¡Nexo Lleno!', sub: 'El portal está lleno; avanzando por el tablero', type: 'penalty' };
+    const sim = simulatePawnSteps(state, pawn, state.diceRoll);
+    if (isStepSequenceLegal(state, pawn, sim.pathSteps, sim.newPawn)) {
+      executeNormalPawnMove(state, pawn, state.diceRoll, events);
+    } else {
+      setMovablePhase(state, state.diceRoll, state.originalRoll, state.isSplittingMove, events);
+    }
     return { state, events };
   }
 
@@ -1064,7 +1220,7 @@ function enterPortal(state, pawn, useAbility, events) {
   pawn.state = 'portal-nexus';
   pawn.pathIndex = -1;
   pawn.originPortalId = startSq.isPortal;
-  state.lastMovedPawnId = pawn.id;
+  recordLastMovedPawn(state, pawn);
   if (state.stats?.[pawn.color]) state.stats[pawn.color].portalsUsed++;
 
   events.push({ type: 'portal_enter', pawnId: pawn.id, color: pawn.color });
@@ -1103,22 +1259,21 @@ export function resolveEntryDecision(state, enterMeta) {
   if (!pawn) return { state, events, error: 'Ficha no encontrada' };
 
   if (enterMeta) {
+    const entryDummy = { ...pawn, state: 'general', pathIndex: state.entryPoints[pawn.color] };
+    const enterSim = simulatePawnSteps(state, entryDummy, remainingSteps);
+    if (isStepSequenceLegal(state, pawn, enterSim.pathSteps, enterSim.newPawn)) {
+      pawn.state = 'final';
+      executeFinalPathMove(state, pawn, remainingSteps, true, events);
+      return { state, events };
+    }
+  }
+
+  const circleSim = simulateGeneralCircleOnly(state, pawn, remainingSteps);
+  if (isStepSequenceLegal(state, pawn, circleSim.pathSteps, circleSim.newPawn)) {
+    executeCircleStepsFromEntry(state, pawn, remainingSteps, events);
+  } else {
     pawn.state = 'final';
     executeFinalPathMove(state, pawn, remainingSteps, true, events);
-  } else {
-    const pathLength = BOARD_MAP.generalPath.length;
-    const pathSteps = [];
-    let cur = pawn.pathIndex;
-    for (let i = 1; i <= remainingSteps; i++) {
-      cur = (cur + 1) % pathLength;
-      pathSteps.push({ state: 'general', pathIndex: cur });
-      pawn.pathIndex = cur;
-    }
-    if (state.stats?.[pawn.color]) state.stats[pawn.color].stepsMoved += pathSteps.length;
-    events.push({ type: 'pawn_moved', pawnId: pawn.id, color: pawn.color, steps: pathSteps });
-    const attacked = applyReactiveAbilities(state, pawn, events);
-    if (!attacked && !pawn.finished) checkCapture(state, pawn, events);
-    finishMoveAndProceed(state, pawn, events);
   }
   return { state, events };
 }
@@ -1130,41 +1285,131 @@ export function forceEndTurn(state) {
 }
 
 // --- IA DEL NPC ---
+function getPortalProgressDelta(state, pawn) {
+  if (pawn.state !== 'general') return -Infinity;
+  const sq = BOARD_MAP.generalPath[pawn.pathIndex];
+  if (!sq?.isPortal) return -Infinity;
+  const endPortalId = BOARD_MAP.portalLinks[sq.isPortal];
+  const endIdx = BOARD_MAP.generalPath.findIndex((c) => c.isPortal === endPortalId);
+  if (endIdx < 0) return -Infinity;
+  const currentProgress = getPawnProgressSteps(state, pawn);
+  const exitProgress = getPawnProgressSteps(state, { ...pawn, state: 'general', pathIndex: endIdx });
+  return exitProgress - currentProgress;
+}
+
+function shouldNpcUsePortal(state, pawn, normalLegal, moveAmount = state.diceRoll) {
+  if (!normalLegal) return true; // Solo si está bloqueada por barricada
+  // Si el avance normal permite entrar al camino final o coronar la meta, priorizar meta
+  const sim = simulatePawnSteps(state, pawn, moveAmount);
+  if (sim.newPawn.finished || sim.newPawn.state === 'final') return false;
+  // Un portal cuesta 2 turnos (entrar y salir del Nexo); solo conviene si avanza significativamente hacia la meta
+  // En el tablero simétrico: portales hacia adelante dan +28 pasos; de regreso dan -28 pasos
+  const delta = getPortalProgressDelta(state, pawn);
+  return delta > moveAmount + 6;
+}
+
+function canPawnCaptureOrFinishWithSteps(state, pawn, steps) {
+  if (pawn.state !== 'general' && pawn.state !== 'final') return { capture: false, finish: false };
+  const dest = calculateNewPawnPosition(state, pawn, steps);
+  if (dest.finished) return { capture: false, finish: true };
+  if (dest.state === 'general') {
+    const enemy = state.pawns.find(
+      (p) =>
+        p.color !== pawn.color &&
+        p.state === 'general' &&
+        p.pathIndex === dest.pathIndex &&
+        dest.pathIndex !== state.startPoints[p.color] &&
+        dest.pathIndex !== state.entryPoints[p.color]
+    );
+    if (enemy) return { capture: true, finish: false };
+  }
+  return { capture: false, finish: false };
+}
+
+function shouldNpcSplitMove(state, color, normalMove, splitStep, splitMovable) {
+  // Si alguna ficha puede capturar o coronar meta con el sub-movimiento dividido, dividir es tácticamente superior
+  for (const pawn of splitMovable) {
+    const { capture, finish } = canPawnCaptureOrFinishWithSteps(state, pawn, splitStep);
+    if (capture || finish) return true;
+  }
+  // Si el movimiento normal permite sacar de base, salir del nexo, capturar o coronar, preferir movimiento normal
+  const normalMovable = findMovablePawns(state, normalMove, color, state.originalRoll, false);
+  for (const pawn of normalMovable) {
+    if (pawn.state === 'base' || pawn.state === 'portal-nexus') return false;
+    const { capture, finish } = canPawnCaptureOrFinishWithSteps(state, pawn, normalMove);
+    if (capture || finish) return false;
+  }
+  // Con 2+ fichas activas en tablero y sin oportunidad especial del movimiento completo, dividir para avanzar en escuadra
+  return true;
+}
+
 export function chooseNpcPawnId(state) {
   if (state.phase !== 'selecting_pawn' || state.movablePawnIds.length === 0) return null;
   const color = getCurrentPlayerColor(state);
   const movable = state.movablePawnIds.map((id) => state.pawns.find((p) => p.id === id)).filter(Boolean);
   const moveAmount = state.diceRoll;
+  const ability = state.playerAbilities?.[color];
+  const nexusFull = isNexusFull(state);
 
-  // 1. Captura
-  for (const pawn of movable) {
-    if (pawn.state === 'general') {
-      const dest = calculateNewPawnPosition(state, pawn, moveAmount);
-      if (dest.state === 'general') {
-        const enemy = state.pawns.find(
-          (p) =>
-            p.color !== color &&
-            p.state === 'general' &&
-            p.pathIndex === dest.pathIndex &&
-            dest.pathIndex !== state.startPoints[p.color] &&
-            dest.pathIndex !== state.entryPoints[p.color]
-        );
-        if (enemy) return pawn.id;
-      }
+  const meta = movable.map((pawn) => {
+    const sim =
+      pawn.state === 'general' || pawn.state === 'final'
+        ? simulatePawnSteps(state, pawn, moveAmount)
+        : null;
+    const normalLegal = sim ? isStepSequenceLegal(state, pawn, sim.pathSteps, sim.newPawn) : false;
+    const sq = pawn.state === 'general' ? BOARD_MAP.generalPath[pawn.pathIndex] : null;
+    const canEnterPortal =
+      pawn.state === 'general' &&
+      !state.isSplittingMove &&
+      !nexusFull &&
+      Boolean(sq?.isPortal) &&
+      (state.originalRoll === 1 ||
+        state.originalRoll === 6 ||
+        (state.modes.epic && ability?.name === 'El Loco de los Portales' && hasUses(ability)));
+    const delta = canEnterPortal ? getPortalProgressDelta(state, pawn) : -Infinity;
+    const forcedBackPortal = canEnterPortal && !normalLegal && delta <= 0;
+    const beneficialPortal = canEnterPortal && shouldNpcUsePortal(state, pawn, normalLegal, moveAmount) && delta > moveAmount + 6;
+    return { pawn, sim, normalLegal, forcedBackPortal, beneficialPortal };
+  });
+
+  // 1. Entrar a meta exacta
+  for (const item of meta) {
+    if (item.normalLegal && item.sim?.newPawn?.finished) return item.pawn.id;
+  }
+  // 2. Captura
+  for (const item of meta) {
+    const { pawn, sim, normalLegal } = item;
+    if (pawn.state === 'general' && normalLegal && sim?.newPawn?.state === 'general') {
+      const destIdx = sim.newPawn.pathIndex;
+      const enemy = state.pawns.find(
+        (p) =>
+          p.color !== color &&
+          p.state === 'general' &&
+          p.pathIndex === destIdx &&
+          destIdx !== state.startPoints[p.color] &&
+          destIdx !== state.entryPoints[p.color]
+      );
+      if (enemy) return pawn.id;
     }
   }
-  // 2. Entrar a meta exacta
-  for (const pawn of movable) {
-    const dest = calculateNewPawnPosition(state, pawn, moveAmount);
-    if (dest.finished) return pawn.id;
+  // 3. Entrar al camino final rumbo a la meta
+  for (const item of meta) {
+    if (item.pawn.state === 'general' && item.normalLegal && item.sim?.newPawn?.state === 'final') {
+      return item.pawn.id;
+    }
   }
-  // 3. Salir de base
-  const inBase = movable.find((p) => p.state === 'base');
-  if (inBase) return inBase.id;
-  // 4. Salir del nexo
-  const inNexus = movable.find((p) => p.state === 'portal-nexus');
-  if (inNexus) return inNexus.id;
-  // 5. Avanzar la ficha más adelantada
-  movable.sort((a, b) => getPawnProgressSteps(state, b) - getPawnProgressSteps(state, a));
-  return movable[0].id;
+  // 4. Tomar portal que acerque significativamente a la meta (nunca de regreso)
+  const portalItem = meta.find((m) => m.beneficialPortal);
+  if (portalItem) return portalItem.pawn.id;
+  // 5. Salir del nexo
+  const inNexus = meta.find((m) => m.pawn.state === 'portal-nexus');
+  if (inNexus) return inNexus.pawn.id;
+  // 6. Salir de base
+  const inBase = meta.find((m) => m.pawn.state === 'base');
+  if (inBase) return inBase.pawn.id;
+  // 7. Avanzar la ficha más adelantada (evitando portales forzados hacia atrás salvo que sea la única jugada)
+  const preferred = meta.filter((m) => !m.forcedBackPortal);
+  const candidates = preferred.length > 0 ? preferred : meta;
+  candidates.sort((a, b) => getPawnProgressSteps(state, b.pawn) - getPawnProgressSteps(state, a.pawn));
+  return candidates[0].pawn.id;
 }
