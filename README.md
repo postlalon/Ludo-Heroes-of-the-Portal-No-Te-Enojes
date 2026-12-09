@@ -4,17 +4,17 @@
 
 <br/>
 
-# ✦ Héroes del Portal - No Te Enojes (v2.2.0) ✦
+# ✦ Héroes del Portal - No Te Enojes (v2.3.0) ✦
 ### *Ludo — Heroes of the Portal (Parcheesi, 3D Miniatures & D&D Edition)*
 
-**El clásico No Te Enojes y Parchís reinventado para la era moderna: 35+ Personajes 3D personalizables por ficha, Tablero 2D ↔ 3D, Multijugador Online, Modo TV con Vara Mágica y Taller de Tableros Personalizados.**
+**El clásico No Te Enojes y Parchís reinventado para la era moderna: 35+ Personajes 3D personalizables por ficha, Tablero 2D ↔ 3D, Multijugador Online con Salas Públicas, Pausa y Reanudación entre sesiones, Modo TV con Vara Mágica y Taller de Tableros Personalizados.**
 
-*Free open-source 3D Ludo & Parcheesi web game built with Three.js & Socket.IO: 35+ customizable 3D character miniatures per pawn, D&D-inspired game modes, Instant 2D ↔ 3D switching, Real-time Online Multiplayer, Smart TV Mode with Phone Magic Wand (Gyroscope) & Touch Scepter, Custom Board Builder & Installable PWA.*
+*Free open-source 3D Ludo & Parcheesi web game built with Three.js & Socket.IO: Public & Private Online Rooms, Save & Resume matches across sessions, 35+ customizable 3D character miniatures per pawn, D&D-inspired game modes, Instant 2D ↔ 3D switching, Smart TV Mode with Phone Magic Wand (Gyroscope) & Touch Scepter, Custom Board Builder & Installable PWA.*
 
 <p>
   <a href="https://heroesdelportal.netlify.app"><img src="https://img.shields.io/badge/🎮_Jugar_Ahora-Netlify_Live-00C7B7?style=for-the-badge" alt="Jugar Ahora" /></a>
   <a href="https://heroes-del-portal-2.onrender.com"><img src="https://img.shields.io/badge/⚡_Servidor_Realtime-Render-46E3B7?style=for-the-badge" alt="Servidor Render" /></a>
-  <img src="https://img.shields.io/badge/Versión-v2.2.0-D4AF37?style=for-the-badge" alt="v2.2.0" />
+  <img src="https://img.shields.io/badge/Versión-v2.3.0-D4AF37?style=for-the-badge" alt="v2.3.0" />
   <img src="https://img.shields.io/badge/Miniaturas_3D-35+_Héroes-8B5CF6?style=for-the-badge" alt="35+ Miniaturas 3D" />
   <img src="https://img.shields.io/badge/3D_Engine-Three.js-000000?style=for-the-badge&logo=threedotjs" alt="Three.js" />
   <img src="https://img.shields.io/badge/Multiplayer-Socket.IO-010101?style=for-the-badge&logo=socketdotio" alt="Socket.IO" />
@@ -29,6 +29,37 @@
 ## 🔥 ¿Por qué jugar Héroes del Portal?
 
 Olvídate de los tableros aburridos y estáticos. **Héroes del Portal - No Te Enojes** transforma las noches de juegos con amigos en una experiencia inolvidable con estética **Dungeons & Dragons + Liquid Glass**, portales dimensionales, poderes arcanos, cambio instantáneo entre **2D y 3D real**, y la posibilidad de **jugar en tu TV usando tu celular como control mágico**.
+
+---
+
+## ✨ Novedades v2.3: Salas Públicas, Pausa / Reanudación entre Sesiones y Más
+
+- **🌐 Salas Públicas y Privadas en Tiempo Real:** crea salas **privadas** (accesibles solo por código/QR) o **públicas** listadas en vivo dentro del nuevo sub-apartado **Salas Públicas** en *Online*, con filtros (*Todas*, *En espera*, *En curso*). Además, al entrar a una partida ya empezada puedes **elegir tu color libre** en ese momento.
+- **⏸️ Pausa en Vivo y Guardar para Otra Sesión (Local y Online):** pausa cualquier partida con el botón `⏸` o pulsa **Guardar para después** para continuarla en otra sesión aunque pasen días. Todas tus partidas guardadas aparecen directamente en **Inicio → Reanudar partida**; en **Online** se abre primero una **Sala de Reanudación** privada por código/QR para que tus amigos entren, elijan color o pasen a Bot antes de continuar.
+- **👑 Traspaso de Anfitrión y Alerta de Parámetros:** si el anfitrión sale de la sala, el rol pasa automáticamente al siguiente jugador conectado; además, si alguien modifica los usos de una habilidad por encima, por debajo o a infinito (`∞`), aparece una **alerta roja** para el anfitrión.
+- **💰 Modo Codicia Online, Notificaciones y Revancha:** define el valor por ficha de forma manual en salas Online; al terminar la partida el ganador puede enviar su banco y cuenta/CLABE a los perdedores con el monto exacto a transferir, botón de **Copiar** y solicitud de **Revancha** directo desde la campana de **Notificaciones** en Inicio.
+- **🧠 IA de Portales, Nombres 3D y Vórtice de Victoria:** los bots priorizan avanzar hacia la meta en lugar de devolverse por portales hacia atrás, en Modo 3D las fichas muestran el **nombre de su personaje**, y al ganar un jugador el **portal central succiona en espiral las fichas rivales** que quedaron en el tablero (sin tocar las de base ni las del ganador).
+
+<div align="center">
+  <table>
+    <tr>
+      <td align="center" width="50%">
+        <img src="docs/screenshots/horizontal/10-salas-publicas.png" alt="Salas Públicas en Tiempo Real" width="100%" /><br/>
+        <sub><b>Salas Públicas en vivo</b> — Lista abierta con filtros de estado y selección de color al entrar</sub>
+      </td>
+      <td align="center" width="50%">
+        <img src="docs/screenshots/horizontal/11-pausa-y-guardar.png" alt="Menú de Pausa y Guardar para Después" width="100%" /><br/>
+        <sub><b>Pausa y Guardar para otra sesión</b> — Pausa en vivo o guarda el progreso exacto</sub>
+      </td>
+    </tr>
+    <tr>
+      <td align="center" colspan="2">
+        <img src="docs/screenshots/horizontal/12-reanudar-partida.png" alt="Reanudar Partidas Locales y Online desde Inicio" width="82%" /><br/>
+        <sub><b>Reanudar Partida desde Inicio</b> — Continúa partidas Locales al instante o reactiva salas Online por código/QR</sub>
+      </td>
+    </tr>
+  </table>
+</div>
 
 ---
 
@@ -150,7 +181,7 @@ Convierte la sala de tu casa en una consola de mesa sin comprar controles extra.
 | Característica | Detalle |
 | :--- | :--- |
 | 🧊 **Cambio Instantáneo 2D ↔ 3D** | Alterna en plena partida con un botón (o tecla `3`) entre 2D y **Three.js 3D** con cámara Isométrica, Cenital y Cinemática. |
-| 🌐 **Multijugador Online + Bots en Vivo** | Salas de 4 letras sincronizadas en tiempo real con Socket.IO. Convierte cualquier jugador en **Autómata (Bot IA)** o **Humano** incluso a mitad de la partida. |
+| 🌐 **Multijugador Online, Salas Públicas y Pausa** | Salas **Públicas o Privadas** sincronizadas con Socket.IO, selección libre de colores, traspaso de anfitrión, **Pausa / Guardar para después** entre sesiones y cambio en vivo entre Humano y Bot IA. |
 | 🎵 **Audio RPG Estilo Zelda / FF** | Melodía relajada de ocarina en el menú y efectos sintetizados para dados, portales, capturas, escudos y victoria. |
 | 🌍 **10 Idiomas + PWA Instalable** | Español, English, 日本語, Deutsch, Français, Português, Русский, 中文, Italiano y 한국어. Instalable sin tiendas de apps. |
 
