@@ -1,9 +1,9 @@
 {
   "name": "no-te-enojes-2",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "private": true,
   "type": "module",
-  "description": "No Te Enojes 2.1 - Héroes del Portal: Parchís multijugador online, 2D/3D con 35+ miniaturas 3D personalizables por ficha, Modo TV y control por teléfono.",
+  "description": "No Te Enojes 2.3 - Héroes del Portal: Parchís multijugador online, 2D/3D con 35+ miniaturas 3D personalizables por ficha, Modo TV y control por teléfono.",
   "scripts": {
     "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
     "dev:server": "node server/index.js",
