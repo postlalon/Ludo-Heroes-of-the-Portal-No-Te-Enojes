@@ -80,6 +80,7 @@ import {
   renderCodiciaPaymentFormModal,
   renderNotificationsModal,
 } from './components/notificationsModals.js';
+import { UI_ICONS, uiIcon } from './components/uiIcons.js';
 
 const appEl = document.getElementById('app');
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || '';
@@ -433,9 +434,9 @@ function ensureSocket() {
     upsertNotification(item);
     playSound('level_up');
     if (item.type === 'codicia_payment') {
-      showToast(`💸 Cobro de ${item.winnerName}: $${item.amountOwed} (ver Notificaciones)`, 'info', 4500);
+      showToast(`Cobro de ${item.winnerName}: $${item.amountOwed} (ver Notificaciones)`, 'info', 4500);
     } else if (item.type === 'rematch_invite') {
-      showToast(`⚔️ ${item.fromName} te invita a una revancha (Sala ${item.roomCode})`, 'success', 4800);
+      showToast(`${item.fromName} te invita a una revancha (Sala ${item.roomCode})`, 'success', 4800);
     }
     if (app.screen === 'home') {
       updateHomeNotifBadge();
@@ -446,7 +447,7 @@ function ensureSocket() {
   });
 
   app.socket.on('room:savedClosed', ({ by, code } = {}) => {
-    showToast(`💾 ${by || 'El anfitrión'} guardó la partida ${code || ''} para después.`, 'info', 4800);
+    showToast(`${by || 'El anfitrión'} guardó la partida ${code || ''} para después.`, 'info', 4800);
     destroyRenderers();
     app.room = null;
     app.gameState = null;
@@ -468,18 +469,18 @@ function ensureSocket() {
 
     for (const ev of events) {
       if (ev.type === 'host_changed') {
-        showToast(`👑 ${ev.newHostName || 'Otro jugador'} es ahora el anfitrión.`, 'info', 3600);
+        showToast(`${ev.newHostName || 'Otro jugador'} es ahora el anfitrión.`, 'info', 3600);
       } else if (ev.type === 'custom_param_alert') {
         const valTxt = ev.uses === -1 ? '∞' : ev.uses;
         showToast(
-          `⚠️ ${ev.actorName || ev.color} modificó ${ev.abilityName} a ${valTxt} (normal: ${ev.defaultUses})`,
+          `${ev.actorName || ev.color} modificó ${ev.abilityName} a ${valTxt} (normal: ${ev.defaultUses})`,
           'danger',
           4400
         );
       } else if (ev.type === 'game_paused') {
-        showToast(`⏸ Partida pausada por ${ev.by || 'el anfitrión'}`, 'info', 2800);
+        showToast(`Partida pausada por ${ev.by || 'el anfitrión'}`, 'info', 2800);
       } else if (ev.type === 'game_resumed') {
-        showToast(`▶ Partida reanudada`, 'success', 2400);
+        showToast('Partida reanudada', 'success', 2400);
       }
     }
 
@@ -1196,8 +1197,8 @@ function requestRematchFromContext(rematchContext) {
       render();
       showToast(
         res.invitedCount > 0
-          ? `⚔️ Sala ${res.room.code} lista. Invitación enviada a ${res.invitedCount} jugador(es).`
-          : `⚔️ Sala de revancha ${res.room.code} creada. Comparte el código.`,
+          ? `Sala ${res.room.code} lista. Invitación enviada a ${res.invitedCount} jugador(es).`
+          : `Sala de revancha ${res.room.code} creada. Comparte el código.`,
         'success',
         4200
       );
@@ -1418,7 +1419,8 @@ function renderHome() {
           ${
             savedCount > 0
               ? `<button type="button" class="btn home-resume-btn" id="btn-home-resume">
-                  💾 ${savedCount > 1 ? `${t('resumeMatch')} (${savedCount})` : t('resumeMatch')}
+                  ${UI_ICONS.save}
+                  <span>${savedCount > 1 ? `${t('resumeMatch')} (${savedCount})` : t('resumeMatch')}</span>
                 </button>`
               : ''
           }
@@ -1481,8 +1483,8 @@ function renderHome() {
                    <div style="margin-top:12px;">
                      <div style="font-size:0.78rem;color:var(--label-secondary);margin-bottom:6px;font-weight:600;">${t('roomVisibility')}</div>
                      <div class="pill-row">
-                       <button type="button" class="pill-toggle ${!isPubVis ? 'active' : ''}" data-vis-pick="private">🔒 ${t('roomPrivate')}</button>
-                       <button type="button" class="pill-toggle ${isPubVis ? 'active' : ''}" data-vis-pick="public">🌐 ${t('roomPublic')}</button>
+                       <button type="button" class="pill-toggle ${!isPubVis ? 'active' : ''}" data-vis-pick="private">${UI_ICONS.lock} ${t('roomPrivate')}</button>
+                       <button type="button" class="pill-toggle ${isPubVis ? 'active' : ''}" data-vis-pick="public">${UI_ICONS.globe} ${t('roomPublic')}</button>
                      </div>
                    </div>
                    ${
@@ -2098,7 +2100,7 @@ function renderLocalSetup() {
                     </div>
                     ${
                       warn
-                        ? `<div class="param-warning-chip">⚠️ Usos modificados: ${warn.uses === -1 ? '∞' : warn.uses} (normal ${warn.defaultUses})</div>`
+                        ? `<div class="param-warning-chip">${uiIcon('alert', 'ui-ico-sm')} Usos modificados: ${warn.uses === -1 ? '∞' : warn.uses} (normal ${warn.defaultUses})</div>`
                         : ''
                     }
                     <div class="hero-armory-card">
@@ -2328,16 +2330,16 @@ function renderLobby() {
                   : escapeHtml(room.roomName || 'Sala Multijugador Online')
             }
           </h2>
-          <div style="font-size:0.78rem;color:var(--label-secondary);margin-top:2px;">
-            👑 ${t('hostBadge')}: <strong>${escapeHtml(room.hostName || 'Anfitrión')}</strong>
-            ${!isTv && !isResuming ? ` · ${room.visibility === 'public' ? '🌐 Pública' : '🔒 Privada'}` : ''}
+          <div class="lobby-host-meta" style="font-size:0.78rem;color:var(--label-secondary);margin-top:2px;">
+            <span class="ui-inline-label">${uiIcon('crown', 'ui-ico-sm')} ${t('hostBadge')}: <strong>${escapeHtml(room.hostName || 'Anfitrión')}</strong></span>
+            ${!isTv && !isResuming ? ` · <span class="ui-inline-label">${room.visibility === 'public' ? `${uiIcon('globe', 'ui-ico-sm')} Pública` : `${uiIcon('lock', 'ui-ico-sm')} Privada`}</span>` : ''}
           </div>
         </div>
         <div style="display:flex;gap:8px;">
           <button class="btn btn-sm" id="btn-lobby-board">🎨 Tablero</button>
           ${
             isResuming
-              ? `<button class="neu-btn" id="btn-continue-resumed" ${!host ? 'disabled' : ''}>▶ Continuar Partida</button>`
+              ? `<button class="neu-btn" id="btn-continue-resumed" ${!host ? 'disabled' : ''}>${UI_ICONS.play} Continuar Partida</button>`
               : `<button class="btn btn-primary" id="btn-start-online" ${!host ? 'disabled' : ''}>Iniciar Partida</button>`
           }
         </div>
@@ -2360,7 +2362,7 @@ function renderLobby() {
                   </p>
                   <div class="pill-row">
                     ${activeModesList.map((m) => `<span class="tag-badge">${escapeHtml(m.toUpperCase())}</span>`).join('')}
-                    ${cfg.modes?.codicia ? `<span class="tag-badge">💰 $${cfg.pawnValue || 5}</span>` : ''}
+                    ${cfg.modes?.codicia ? `<span class="tag-badge ui-inline-label">${uiIcon('coin', 'ui-ico-sm')} $${cfg.pawnValue || 5}</span>` : ''}
                   </div>
                 </div>`
               : `${
@@ -2379,8 +2381,8 @@ function renderLobby() {
                     : `<div class="config-group">
                         <div class="section-title">${t('roomVisibility')}</div>
                         <div class="pill-row">
-                          <button type="button" class="pill-toggle ${room.visibility !== 'public' ? 'active' : ''}" data-r-vis="private" ${!host ? 'disabled' : ''}>🔒 ${t('roomPrivate')}</button>
-                          <button type="button" class="pill-toggle ${room.visibility === 'public' ? 'active' : ''}" data-r-vis="public" ${!host ? 'disabled' : ''}>🌐 ${t('roomPublic')}</button>
+                          <button type="button" class="pill-toggle ${room.visibility !== 'public' ? 'active' : ''}" data-r-vis="private" ${!host ? 'disabled' : ''}>${UI_ICONS.lock} ${t('roomPrivate')}</button>
+                          <button type="button" class="pill-toggle ${room.visibility === 'public' ? 'active' : ''}" data-r-vis="public" ${!host ? 'disabled' : ''}>${UI_ICONS.globe} ${t('roomPublic')}</button>
                         </div>
                         ${
                           room.visibility === 'public'
@@ -2491,7 +2493,7 @@ function renderLobby() {
                     <div class="seat-header">
                       <span class="seat-name">
                         ${crestBadgeHTML(color)} ${escapeHtml(seat.name)} ${isMine ? '(Tú)' : ''}
-                        ${isSeatHost ? `<span class="host-badge">👑</span>` : ''}
+                        ${isSeatHost ? `<span class="host-badge" title="${t('hostBadge')}">${uiIcon('crown', 'ui-ico-sm')}</span>` : ''}
                       </span>
                       <div style="display:flex;gap:4px">
                         ${
@@ -2511,7 +2513,7 @@ function renderLobby() {
                            </div>`
                         : `${
                             warn
-                              ? `<div class="param-warning-chip">⚠️ Usos modificados: ${warn.uses === -1 ? '∞' : warn.uses} (normal ${warn.defaultUses})</div>`
+                              ? `<div class="param-warning-chip">${uiIcon('alert', 'ui-ico-sm')} Usos modificados: ${warn.uses === -1 ? '∞' : warn.uses} (normal ${warn.defaultUses})</div>`
                               : ''
                           }
                            <div class="hero-armory-card">
@@ -2987,7 +2989,7 @@ function updateGameUI() {
               <span class="player-mini-name">
                 ${crestBadgeHTML(color)}
                 <span class="player-mini-label">${tPlayerName(st.playerNames[color], color)}</span>
-                ${isColorHost ? `<span class="host-badge" title="${t('hostBadge')}">👑</span>` : ''}
+                ${isColorHost ? `<span class="host-badge" title="${t('hostBadge')}">${uiIcon('crown', 'ui-ico-sm')}</span>` : ''}
               </span>
               <div class="player-mini-right">
                 <button class="ingame-npc-btn ${isBot ? 'is-bot' : ''}" data-ingame-npc="${color}" title="${t('human')} / ${t('bot')}">
@@ -3229,7 +3231,7 @@ function renderGameModals() {
             app.showCodiciaPayModal = false;
             showToast(
               res.sentCount > 0
-                ? `💸 Datos de cobro enviados a ${res.sentCount} jugador(es).`
+                ? `Datos de cobro enviados a ${res.sentCount} jugador(es).`
                 : 'Ningún jugador tenía saldo negativo pendiente.',
               'success',
               3600
@@ -3284,7 +3286,7 @@ function renderGameModals() {
             app.screen = 'home';
             app.homeTab = 'inicio';
             render();
-            showToast(`💾 Sala ${res.snapshot.originalCode} guardada. Reanúdala desde Inicio.`, 'success', 4200);
+            showToast(`Sala ${res.snapshot.originalCode} guardada. Reanúdala desde Inicio.`, 'success', 4200);
           });
         } else {
           saveLocalMatch(app.gameState, app.localConfig);
@@ -3294,7 +3296,7 @@ function renderGameModals() {
           app.screen = 'home';
           app.homeTab = 'inicio';
           render();
-          showToast('💾 Partida guardada. Reanúdala desde Inicio.', 'success', 3800);
+          showToast('Partida guardada. Reanúdala desde Inicio.', 'success', 3800);
         }
       },
       onOpenSettings: () => {
@@ -3438,13 +3440,14 @@ function renderGameModals() {
             ${
               app.transport === 'online' && st.modes.codicia && getMyAssignedColor() === st.winner
                 ? `<button type="button" class="neu-btn" id="btn-send-codicia-pay">
-                    ${app.room?.codiciaPaymentsSent ? t('resendCodiciaPay') : t('sendCodiciaPay')}
+                    ${UI_ICONS.transfer}
+                    <span>${app.room?.codiciaPaymentsSent ? t('resendCodiciaPay') : t('sendCodiciaPay')}</span>
                   </button>`
                 : ''
             }
             ${
               app.transport === 'online' && app.room?.rematchContext
-                ? `<button type="button" class="btn" id="btn-victory-rematch">${t('rematchBtn')}</button>`
+                ? `<button type="button" class="btn" id="btn-victory-rematch">${UI_ICONS.swords} <span>${t('rematchBtn')}</span></button>`
                 : ''
             }
             <button class="btn" id="btn-share-victory">${t('shareVictory')}</button>
@@ -3789,8 +3792,8 @@ function renderController() {
         ${
           room.status === 'paused'
             ? `<div class="surface-card" style="width:100%;text-align:center;">
-                <div style="font-size:2rem;">⏸</div>
-                <h3 class="font-display" style="color:var(--brand-gold-light);margin-top:4px;">Partida en Pausa</h3>
+                <div>${uiIcon('pause', 'ui-ico-lg')}</div>
+                <h3 class="font-display" style="color:var(--brand-gold-light);margin-top:6px;">Partida en Pausa</h3>
                 <p style="font-size:0.86rem;color:var(--label-secondary);margin-top:4px;">Pausada por ${escapeHtml(room.pausedBy || room.hostName || 'Anfitrión')}</p>
               </div>`
             : st.winner

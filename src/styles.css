@@ -4700,3 +4700,68 @@ Adaptado a CSS puro para Héroes del Portal
     display: none;
   }
 }
+
+/* --- ICONOS VECTORIALES PROPIOS (.ui-ico) --- */
+.ui-ico {
+  width: 1.08em;
+  height: 1.08em;
+  display: inline-block;
+  vertical-align: -0.18em;
+  flex-shrink: 0;
+}
+
+.ui-ico-sm {
+  width: 0.94em;
+  height: 0.94em;
+  vertical-align: -0.14em;
+}
+
+.ui-ico-lg {
+  width: 2.2rem;
+  height: 2.2rem;
+  color: var(--brand-gold-light);
+  opacity: 0.88;
+}
+
+.ui-inline-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.modal-header-row h3,
+.param-warning-head > span,
+.pause-actions-col .btn,
+.pause-actions-col .neu-btn,
+.home-resume-btn,
+.public-room-sub,
+.notif-card-kicker,
+.param-warning-chip,
+.lobby-host-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.pause-actions-col .btn,
+.pause-actions-col .neu-btn {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
+.notif-card-kicker,
+.public-room-sub,
+.lobby-host-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.host-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #f7dc6f;
+  vertical-align: middle;
+}

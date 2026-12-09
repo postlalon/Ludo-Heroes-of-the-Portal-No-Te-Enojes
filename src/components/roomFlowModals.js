@@ -1,4 +1,5 @@
 import { COLOR_THEMES, EPIC_ABILITIES, PLAYER_COLORS } from '../../shared/boardData.js';
+import { UI_ICONS, uiIcon } from './uiIcons.js';
 
 export function escapeHtml(str) {
   return String(str ?? '')
@@ -89,7 +90,7 @@ export function renderCustomParamBannerHTML(warnings, isHost) {
   return `
     <div class="param-warning-banner" role="alert">
       <div class="param-warning-head">
-        <span>⚠️ Parámetros modificados fuera de lo establecido</span>
+        <span>${UI_ICONS.alert} Parámetros modificados fuera de lo establecido</span>
         ${
           isHost
             ? `<button type="button" class="btn btn-sm btn-danger" id="btn-restore-default-params">Restaurar normales</button>`
@@ -121,7 +122,7 @@ export function renderColorSelectorHTML(activeColors = [], { disabled = false, a
             <span class="color-dot" style="background:${theme.hex};border-color:${theme.light};"></span>
             <span class="color-crest-mini">${theme.crest}</span>
             <span>${escapeHtml(label)}</span>
-            ${isActive ? '<span class="color-check" aria-hidden="true">✓</span>' : ''}
+            ${isActive ? `<span class="color-check" aria-hidden="true">${uiIcon('check', 'ui-ico-sm')}</span>` : ''}
           </button>
         `;
       }).join('')}
@@ -152,13 +153,13 @@ export function renderPublicRoomsViewHTML(rooms = [], filter = 'all', isLoading 
         <button type="button" class="pill-toggle ${filter === 'lobby' ? 'active' : ''}" data-pub-filter="lobby">En espera</button>
         <button type="button" class="pill-toggle ${filter === 'playing' ? 'active' : ''}" data-pub-filter="playing">En curso</button>
       </div>
-      <button type="button" class="btn btn-sm" id="btn-refresh-public-rooms">${isLoading ? 'Actualizando…' : '↻ Actualizar'}</button>
+      <button type="button" class="btn btn-sm" id="btn-refresh-public-rooms">${isLoading ? 'Actualizando…' : `${UI_ICONS.refresh} Actualizar`}</button>
     </div>
 
     ${
       filtered.length === 0
         ? `<div class="surface-card public-rooms-empty">
-            <div style="font-size:1.8rem;">🌐</div>
+            <div>${uiIcon('globe', 'ui-ico-lg')}</div>
             <strong>No hay salas públicas disponibles ahora</strong>
             <p style="font-size:0.86rem;color:var(--label-secondary);max-width:420px;">
               Crea una sala pública en el apartado anterior o únete a una sala privada con su código de 4 letras.
@@ -180,7 +181,7 @@ export function renderPublicRoomsViewHTML(rooms = [], filter = 'all', isLoading 
                     <div class="public-room-top">
                       <div style="min-width:0;">
                         <div class="public-room-title">${escapeHtml(r.roomName)}</div>
-                        <div class="public-room-sub">👑 ${escapeHtml(r.hostName)} · Código <strong>${escapeHtml(r.code)}</strong></div>
+                        <div class="public-room-sub">${uiIcon('crown', 'ui-ico-sm')} ${escapeHtml(r.hostName)} · Código <strong>${escapeHtml(r.code)}</strong></div>
                       </div>
                       <span class="tag-badge ${isPlaying ? 'badge-portal' : 'badge-goal'}">
                         ${isPlaying ? 'En curso' : 'En espera'}
@@ -190,7 +191,7 @@ export function renderPublicRoomsViewHTML(rooms = [], filter = 'all', isLoading 
                       <span class="public-room-pips">${crests}</span>
                       <span>${r.humanCount}/${r.numPlayers} jug.</span>
                       <span>${r.openSeatsCount} libre${r.openSeatsCount === 1 ? '' : 's'}</span>
-                      ${r.modes?.codicia ? `<span>💰 $${r.pawnValue || 5}</span>` : ''}
+                      ${r.modes?.codicia ? `<span class="ui-inline-label">${uiIcon('coin', 'ui-ico-sm')} $${r.pawnValue || 5}</span>` : ''}
                     </div>
                     ${
                       modes.length
@@ -300,7 +301,7 @@ export function renderPauseModal(
     <div class="modal-overlay">
       <div class="modal-card liquid-glass pause-modal-card" style="text-align:left;">
         <div class="modal-header-row">
-          <h3 class="font-display" style="color:var(--brand-gold-light)">⏸ Partida en Pausa</h3>
+          <h3 class="font-display" style="color:var(--brand-gold-light)">${UI_ICONS.pause} Partida en Pausa</h3>
           ${isHost ? `<button type="button" class="btn btn-sm" id="pm-close-top" aria-label="Reanudar">✕</button>` : ''}
         </div>
 
@@ -330,12 +331,12 @@ export function renderPauseModal(
           <div class="pause-actions-col">
             ${
               isHost
-                ? `<button type="button" class="neu-btn" id="pm-resume" style="width:100%;">▶ Reanudar ahora</button>
-                   <button type="button" class="btn" id="pm-save-later" style="width:100%;">💾 Guardar para después</button>`
+                ? `<button type="button" class="neu-btn" id="pm-resume" style="width:100%;">${UI_ICONS.play} Reanudar ahora</button>
+                   <button type="button" class="btn" id="pm-save-later" style="width:100%;">${UI_ICONS.save} Guardar para después</button>`
                 : ''
             }
-            <button type="button" class="btn" id="pm-settings" style="width:100%;">⚙️ Ajustes</button>
-            <button type="button" class="btn btn-danger" id="pm-exit" style="width:100%;">🚪 Salir de la partida</button>
+            <button type="button" class="btn" id="pm-settings" style="width:100%;">${UI_ICONS.settings} Ajustes</button>
+            <button type="button" class="btn btn-danger" id="pm-exit" style="width:100%;">${UI_ICONS.exit} Salir de la partida</button>
           </div>
         </div>
       </div>
@@ -358,7 +359,7 @@ export function renderSavedMatchesModal(targetEl, { matches = [], onResumeLocal,
       <div class="modal-overlay">
         <div class="modal-card liquid-glass saved-matches-modal" style="text-align:left;">
           <div class="modal-header-row">
-            <h3 class="font-display" style="color:var(--brand-gold-light)">💾 Reanudar Partida</h3>
+            <h3 class="font-display" style="color:var(--brand-gold-light)">${UI_ICONS.save} Reanudar Partida</h3>
             <button type="button" class="btn btn-sm" id="sm-close-top" aria-label="Cerrar">✕</button>
           </div>
 
@@ -399,7 +400,7 @@ export function renderSavedMatchesModal(targetEl, { matches = [], onResumeLocal,
                           <div class="saved-match-players">${crests}</div>
                           <div class="saved-match-actions">
                             <button type="button" class="neu-btn neu-sm" style="flex:1;" data-resume-match="${escapeHtml(m.id)}" data-resume-kind="${m.kind}">
-                              ${isOnline ? 'Reactivar Sala' : 'Reanudar'}
+                              ${UI_ICONS.play} ${isOnline ? 'Reactivar Sala' : 'Reanudar'}
                             </button>
                             <button
                               type="button"

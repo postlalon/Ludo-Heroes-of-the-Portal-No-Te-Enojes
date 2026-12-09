@@ -1,5 +1,6 @@
 import { COLOR_THEMES } from '../../shared/boardData.js';
 import { escapeHtml } from './roomFlowModals.js';
+import { UI_ICONS, uiIcon } from './uiIcons.js';
 
 function formatNotifTime(ts) {
   if (!ts) return '';
@@ -35,7 +36,7 @@ export function renderCodiciaPaymentFormModal(targetEl, { gameState, room, initi
       <div class="modal-card liquid-glass codicia-pay-modal" style="text-align:left;">
         <div class="modal-header-row">
           <div>
-            <h3 class="font-display" style="color:var(--brand-gold-light)">💸 Enviar Datos de Cobro</h3>
+            <h3 class="font-display" style="color:var(--brand-gold-light)">${UI_ICONS.transfer} Enviar Datos de Cobro</h3>
             <p style="font-size:0.8rem;color:var(--label-secondary);margin-top:2px;">
               Sala ${escapeHtml(room?.code || '')} · Se enviará solo a los jugadores que deben en Codicia.
             </p>
@@ -146,7 +147,7 @@ export function renderNotificationsModal(
       <div class="modal-card liquid-glass notif-modal-card" style="text-align:left;">
         <div class="modal-header-row">
           <div>
-            <h3 class="font-display" style="color:var(--brand-gold-light)">🔔 Notificaciones y Cobros</h3>
+            <h3 class="font-display" style="color:var(--brand-gold-light)">${UI_ICONS.bell} Notificaciones y Cobros</h3>
             <p style="font-size:0.8rem;color:var(--label-secondary);margin-top:2px;">
               Transferencias de Codicia pendientes e invitaciones de revancha.
             </p>
@@ -160,7 +161,7 @@ export function renderNotificationsModal(
         ${
           notifications.length === 0
             ? `<div style="padding:26px 10px;text-align:center;color:var(--label-secondary);">
-                <div style="font-size:1.9rem;margin-bottom:6px;">🔔</div>
+                <div style="margin-bottom:8px;">${uiIcon('bell', 'ui-ico-lg')}</div>
                 No tienes cobros ni invitaciones de revancha pendientes.
               </div>`
             : `<div class="notif-list-grid">
@@ -172,11 +173,11 @@ export function renderNotificationsModal(
                         <article class="surface-card notif-card ${n.paid ? 'is-settled' : ''}" style="border-left:4px solid ${th.hex}">
                           <div class="notif-card-top">
                             <div>
-                              <div class="notif-card-kicker">💸 Cobro Codicia · Sala ${escapeHtml(n.roomCode || '----')}</div>
+                              <div class="notif-card-kicker">${uiIcon('transfer', 'ui-ico-sm')} Cobro Codicia · Sala ${escapeHtml(n.roomCode || '----')}</div>
                               <div class="notif-card-title">Debes a ${escapeHtml(n.winnerName)}</div>
                             </div>
                             <span class="notif-amount-badge ${n.paid ? 'is-paid' : ''}">
-                              ${n.paid ? '✓ Pagado' : `$${n.amountOwed}`}
+                              ${n.paid ? `${uiIcon('check', 'ui-ico-sm')} Pagado` : `$${n.amountOwed}`}
                             </span>
                           </div>
                           <div class="notif-bank-box">
@@ -186,12 +187,12 @@ export function renderNotificationsModal(
                             <div><span>Total:</span> <strong>$${n.amountOwed}</strong> · <small>${escapeHtml(formatNotifTime(n.createdAt))}</small></div>
                           </div>
                           <div class="notif-actions">
-                            <button type="button" class="neu-btn neu-sm" data-copy-account="${escapeHtml(n.id)}">Copiar cuenta</button>
+                            <button type="button" class="neu-btn neu-sm" data-copy-account="${escapeHtml(n.id)}">${uiIcon('copy', 'ui-ico-sm')} Copiar cuenta</button>
                             <button type="button" class="btn btn-sm" data-copy-all="${escapeHtml(n.id)}">Copiar todo</button>
                             <button type="button" class="btn btn-sm" data-toggle-paid="${escapeHtml(n.id)}">${n.paid ? 'Desmarcar' : 'Marcar pagado'}</button>
                             ${
                               n.rematchContext
-                                ? `<button type="button" class="btn btn-sm btn-primary" data-req-rematch="${escapeHtml(n.id)}">⚔️ Revancha</button>`
+                                ? `<button type="button" class="btn btn-sm btn-primary" data-req-rematch="${escapeHtml(n.id)}">${uiIcon('swords', 'ui-ico-sm')} Revancha</button>`
                                 : ''
                             }
                             <button type="button" class="btn btn-sm btn-danger" data-del-notif="${escapeHtml(n.id)}" aria-label="Eliminar">✕</button>
@@ -206,7 +207,7 @@ export function renderNotificationsModal(
                         <article class="surface-card notif-card" style="border-left:4px solid var(--brand-gold)">
                           <div class="notif-card-top">
                             <div>
-                              <div class="notif-card-kicker">⚔️ Invitación de Revancha · Sala ${escapeHtml(n.roomCode)}</div>
+                              <div class="notif-card-kicker">${uiIcon('swords', 'ui-ico-sm')} Invitación de Revancha · Sala ${escapeHtml(n.roomCode)}</div>
                               <div class="notif-card-title">${escapeHtml(n.fromName)} te reta de nuevo</div>
                             </div>
                             <span class="tag-badge ${isPending ? 'badge-goal' : ''}">
@@ -214,7 +215,7 @@ export function renderNotificationsModal(
                             </span>
                           </div>
                           <div class="notif-bank-box">
-                            <div><span>Modos:</span> <strong>${escapeHtml(n.modesSummary || 'Clásico')}</strong>${n.pawnValue ? ` · 💰 $${n.pawnValue}` : ''}</div>
+                            <div><span>Modos:</span> <strong>${escapeHtml(n.modesSummary || 'Clásico')}</strong>${n.pawnValue ? ` · <span class="ui-inline-label">${uiIcon('coin', 'ui-ico-sm')} $${n.pawnValue}</span>` : ''}</div>
                             <div><small>${escapeHtml(formatNotifTime(n.createdAt))}</small></div>
                           </div>
                           <div class="notif-actions">
@@ -236,7 +237,7 @@ export function renderNotificationsModal(
                       <article class="surface-card notif-card" style="border-left:4px solid ${th.hex}">
                         <div class="notif-card-top">
                           <div>
-                            <div class="notif-card-kicker">👑 Partida Terminada · Sala ${escapeHtml(n.roomCode || '----')}</div>
+                            <div class="notif-card-kicker">${uiIcon('crown', 'ui-ico-sm')} Partida Terminada · Sala ${escapeHtml(n.roomCode || '----')}</div>
                             <div class="notif-card-title">Ganó ${escapeHtml(n.winnerName)}</div>
                           </div>
                           <span class="tag-badge">${escapeHtml(formatNotifTime(n.createdAt))}</span>
@@ -244,7 +245,7 @@ export function renderNotificationsModal(
                         <div class="notif-actions">
                           ${
                             n.rematchContext
-                              ? `<button type="button" class="neu-btn neu-sm" data-req-rematch="${escapeHtml(n.id)}">⚔️ Pedir Revancha</button>`
+                              ? `<button type="button" class="neu-btn neu-sm" data-req-rematch="${escapeHtml(n.id)}">${uiIcon('swords', 'ui-ico-sm')} Pedir Revancha</button>`
                               : ''
                           }
                           <button type="button" class="btn btn-sm btn-danger" data-del-notif="${escapeHtml(n.id)}" aria-label="Eliminar">✕</button>
