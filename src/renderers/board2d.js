@@ -15,6 +15,10 @@ export class Board2DRenderer {
     this.pendingPaths = new Map();
     this.delayedMoves = new Map();
     this.animTimers = new Map();
+    this.suckedPawnIds = new Set();
+    this.pendingVictorySuctionDelay = null;
+    this.suctionRaf = null;
+    this.vortexEl = null;
     this.buildBoard();
   }
 
@@ -26,6 +30,135 @@ export class Board2DRenderer {
   delayPawnMove(pawnId, delayMs) {
     if (!pawnId || !(delayMs > 0)) return;
     this.delayedMoves.set(pawnId, delayMs);
+  }
+
+  queueVictoryPortalSuction(delayMs = 0) {
+    this.pendingVictorySuctionDelay = Math.max(0, Number(delayMs) || 0);
+  }
+
+  resetVictorySuction() {
+    if (this.suctionRaf) {
+      cancelAnimationFrame(this.suctionRaf);
+      this.suctionRaf = null;
+    }
+    if (this.vortexEl) {
+      this.vortexEl.remove();
+      this.vortexEl = null;
+    }
+    for (const el of this.pawnEls.values()) {
+      el.classList.remove('is-portal-sucked');
+      el.style.transform = '';
+      el.style.opacity = '';
+      el.style.visibility = '';
+    }
+    this.suckedPawnIds.clear();
+    this.pendingVictorySuctionDelay = null;
+  }
+
+  startVictoryPortalSuction(state, delayMs = 0) {
+    if (!state?.pawns || !this.root) return false;
+    const targets = state.pawns.filter(
+      (p) => p.state !== 'base' && !p.finished && p.state !== 'finished'
+    );
+    if (targets.length === 0) return false;
+
+    const items = [];
+    for (const pawn of targets) {
+      const el = this.pawnEls.get(pawn.id);
+      if (!el) continue;
+      this.suckedPawnIds.add(pawn.id);
+
+      const prevTimers = this.animTimers.get(pawn.id);
+      if (prevTimers) {
+        prevTimers.forEach((t) => clearTimeout(t));
+        this.animTimers.delete(pawn.id);
+      }
+
+      const startX = parseFloat(el.style.left) || 50;
+      const startY = parseFloat(el.style.top) || 50;
+      const dx = startX - 50;
+      const dy = startY - 50;
+      const startR = Math.hypot(dx, dy);
+      const startAngle = Math.atan2(dy, dx);
+      const staggerMs = Math.min(260, (startR / 50) * 200);
+
+      items.push({
+        el,
+        startR,
+        startAngle,
+        startAtOffset: delayMs + staggerMs,
+        duration: 1200,
+        started: false,
+        done: false,
+      });
+    }
+
+    if (items.length === 0) return false;
+
+    if (!this.vortexEl) {
+      const vortex = document.createElement('div');
+      vortex.className = 'b2d-victory-vortex';
+      this.root.appendChild(vortex);
+      this.vortexEl = vortex;
+    }
+
+    const startTime = performance.now();
+    const tick = (now) => {
+      if (!this.root || this.suckedPawnIds.size === 0) {
+        this.suctionRaf = null;
+        return;
+      }
+      const totalElapsed = now - startTime;
+      if (this.vortexEl && totalElapsed >= delayMs) {
+        this.vortexEl.classList.add('active');
+      }
+
+      let allDone = true;
+      for (const item of items) {
+        if (item.done) continue;
+        allDone = false;
+        const elapsed = totalElapsed - item.startAtOffset;
+        if (elapsed < 0) continue;
+
+        if (!item.started) {
+          item.started = true;
+          item.el.classList.remove('is-hopping', 'is-movable');
+          item.el.classList.add('is-portal-sucked');
+        }
+
+        const u = Math.min(1, elapsed / item.duration);
+        const easeIn = Math.pow(u, 1.85);
+        const r = item.startR * (1 - easeIn);
+        const theta = item.startAngle + easeIn * Math.PI * 3.0;
+        const xPct = 50 + Math.cos(theta) * r;
+        const yPct = 50 + Math.sin(theta) * r;
+        const scale = Math.max(0.04, 1 - easeIn * 0.96);
+        const opacity = u < 0.6 ? 1 : Math.max(0, 1 - (u - 0.6) / 0.4);
+
+        item.el.style.left = `${xPct.toFixed(2)}%`;
+        item.el.style.top = `${yPct.toFixed(2)}%`;
+        item.el.style.transform = `translate(-50%, -50%) rotate(${Math.round(u * 720)}deg) scale(${scale.toFixed(3)})`;
+        item.el.style.opacity = opacity.toFixed(3);
+
+        if (u >= 1) {
+          item.done = true;
+          item.el.style.visibility = 'hidden';
+        }
+      }
+
+      if (allDone) {
+        this.suctionRaf = null;
+        if (this.vortexEl) {
+          this.vortexEl.classList.add('fade-out');
+        }
+      } else {
+        this.suctionRaf = requestAnimationFrame(tick);
+      }
+    };
+
+    if (this.suctionRaf) cancelAnimationFrame(this.suctionRaf);
+    this.suctionRaf = requestAnimationFrame(tick);
+    return true;
   }
 
   setShowPawnNumbers(show) {
@@ -158,6 +291,10 @@ export class Board2DRenderer {
   renderState(state, canInteract = true) {
     if (!state) return;
 
+    if (!state.winner && (this.suckedPawnIds.size > 0 || this.vortexEl || this.pendingVictorySuctionDelay !== null)) {
+      this.resetVictorySuction();
+    }
+
     // Brillo del tablero del color del jugador en turno
     const activeTurnColor = state.playerColors?.[state.currentPlayerIndex];
     const activeTurnTheme = COLOR_THEMES[activeTurnColor] || COLOR_THEMES.amarillo;
@@ -229,6 +366,7 @@ export class Board2DRenderer {
 
     for (const pawn of visiblePawns) {
       activeIds.add(pawn.id);
+      if (this.suckedPawnIds.has(pawn.id)) continue;
       let el = this.pawnEls.get(pawn.id);
       if (!el) {
         const theme = COLOR_THEMES[pawn.color];
@@ -331,9 +469,16 @@ export class Board2DRenderer {
         this.pawnEls.delete(id);
       }
     }
+
+    if (state.winner && this.pendingVictorySuctionDelay !== null && this.suckedPawnIds.size === 0) {
+      const delayMs = this.pendingVictorySuctionDelay;
+      this.pendingVictorySuctionDelay = null;
+      this.startVictoryPortalSuction(state, delayMs);
+    }
   }
 
   destroy() {
+    this.resetVictorySuction();
     for (const timers of this.animTimers.values()) {
       timers.forEach((t) => clearTimeout(t));
     }

@@ -273,11 +273,16 @@ const app = {
   tvCursorCurrent: { x: 50, y: 50 },
   tvCursorRaf: null,
   localNpcTimer: null,
+  autoMoveTimer: null,
+  autoMoveKey: null,
   board2d: null,
   board3d: null,
   portalBackdrop: null,
   gameShellMounted: false,
   diceSpinCount: 0,
+  victoryRevealAt: 0,
+  victoryRevealTimer: null,
+  victorySuctionPlayedKey: null,
 };
 
 // --- DADO 3D CSS GIRATORIO ---
@@ -480,6 +485,9 @@ function ensureSocket() {
 
     if (room.gameState?.winner) {
       recordFinishedOnlineMatch(room);
+    } else {
+      clearVictoryReveal();
+      app.victorySuctionPlayedKey = null;
     }
 
     if (app.pendingColorPick) {
@@ -662,7 +670,33 @@ function handleEventsAudioAndFX(events = []) {
     } else if (ev.type === 'level_down') {
       playSound('level_down');
     } else if (ev.type === 'winner') {
-      playSound('winner');
+      const suctionKey = `${app.room?.matchId || app.gameState?.localSaveId || 'local'}-${ev.winner}-${app.gameState?.turnNumber || 0}`;
+      const hasBoardPawns = Boolean(
+        app.gameState?.pawns?.some((p) => p.state !== 'base' && !p.finished && p.state !== 'finished')
+      );
+      const reducedMotion =
+        typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+
+      if (hasBoardPawns && !reducedMotion && app.victorySuctionPlayedKey !== suctionKey) {
+        app.victorySuctionPlayedKey = suctionKey;
+        const startDelayMs = Math.min(650, moveDurationMs);
+        const totalMs = startDelayMs + 1650;
+        app.board3d?.queueVictoryPortalSuction(startDelayMs / 1000);
+        app.board2d?.queueVictoryPortalSuction(startDelayMs);
+        setTimeout(() => playSound('portal'), startDelayMs);
+        clearVictoryReveal();
+        app.victoryRevealAt = Date.now() + totalMs;
+        app.victoryRevealTimer = setTimeout(() => {
+          app.victoryRevealAt = 0;
+          app.victoryRevealTimer = null;
+          playSound('winner');
+          if (app.screen === 'game' && app.gameState?.winner) {
+            renderGameModals();
+          }
+        }, totalMs);
+      } else {
+        playSound('winner');
+      }
     }
   }
 }
@@ -752,6 +786,62 @@ function scheduleLocalNpc() {
   }
 }
 
+function clearAutoSingleMove() {
+  clearTimeout(app.autoMoveTimer);
+  app.autoMoveTimer = null;
+  app.autoMoveKey = null;
+}
+
+function scheduleAutoSingleMove(canAct) {
+  const st = app.gameState;
+  if (!st || st.winner || app.localPaused || app.room?.status === 'paused' || !canAct) {
+    clearAutoSingleMove();
+    return;
+  }
+  const activeColor = getCurrentPlayerColor(st);
+  if (st.playerIsNpc[activeColor] || st.phase !== 'selecting_pawn') {
+    clearAutoSingleMove();
+    return;
+  }
+  const canUseProgressShield = st.modes.progreso && (st.playerLevels[activeColor] || 0) >= 2;
+  if (canUseProgressShield || app.shieldSelecting) {
+    clearAutoSingleMove();
+    return;
+  }
+  if (!Array.isArray(st.movablePawnIds) || st.movablePawnIds.length !== 1) {
+    clearAutoSingleMove();
+    return;
+  }
+
+  const onlyPawnId = st.movablePawnIds[0];
+  const pawn = st.pawns.find((p) => p.id === onlyPawnId);
+  if (!pawn || pawn.location === 'base') {
+    clearAutoSingleMove();
+    return;
+  }
+
+  const moveKey = `${st.turnCount || 0}|${activeColor}|${st.diceRoll}|${st.splitMoves?.length || 0}|${onlyPawnId}`;
+  if (app.autoMoveKey === moveKey) return;
+
+  clearAutoSingleMove();
+  app.autoMoveKey = moveKey;
+  app.autoMoveTimer = setTimeout(() => {
+    app.autoMoveTimer = null;
+    const cur = app.gameState;
+    if (!cur || cur.winner || app.localPaused || app.room?.status === 'paused') return;
+    if (cur.phase !== 'selecting_pawn') return;
+    if (!Array.isArray(cur.movablePawnIds) || cur.movablePawnIds.length !== 1) return;
+    if (cur.movablePawnIds[0] !== onlyPawnId) return;
+    dispatchAction('selectPawn', { pawnId: onlyPawnId });
+  }, 600);
+}
+
+function clearVictoryReveal() {
+  clearTimeout(app.victoryRevealTimer);
+  app.victoryRevealTimer = null;
+  app.victoryRevealAt = 0;
+}
+
 function destroyPortalBackdrop() {
   if (app.portalBackdrop) {
     app.portalBackdrop.destroy();
@@ -760,7 +850,9 @@ function destroyPortalBackdrop() {
 }
 
 function destroyRenderers() {
+  clearVictoryReveal();
   clearTimeout(app.localNpcTimer);
+  clearAutoSingleMove();
   destroyPortalBackdrop();
   document.getElementById('wii-cursor')?.remove();
   app.tvCursorTarget.active = false;
@@ -2192,6 +2284,8 @@ function renderLocalSetup() {
   });
   document.getElementById('btn-start-local').onclick = () => {
     playSound('summon');
+    clearVictoryReveal();
+    app.victorySuctionPlayedKey = null;
     app.localPaused = false;
     app.gameState = createInitialState(cfg);
     app.screen = 'game';
@@ -2704,6 +2798,7 @@ function mountGameShell() {
     } else {
       app.localPaused = true;
       clearTimeout(app.localNpcTimer);
+      clearAutoSingleMove();
       renderGameModals();
     }
   });
@@ -2833,20 +2928,16 @@ function updateGameUI() {
             </button>`
           : ''
       }
-      ${
-        canAct && st.phase === 'selecting_pawn'
-          ? `<button class="btn btn-sm btn-danger" style="width:100%" id="btn-failsafe">${t('endTurn')}</button>`
-          : ''
-      }
     `;
 
     document.getElementById('btn-roll-dice')?.addEventListener('click', () => dispatchAction('roll'));
-    document.getElementById('btn-failsafe')?.addEventListener('click', () => dispatchAction('forceEndTurn'));
     document.getElementById('btn-shield-toggle')?.addEventListener('click', () => {
       app.shieldSelecting = !app.shieldSelecting;
       updateGameUI();
     });
   }
+
+  scheduleAutoSingleMove(canAct);
 
   // Panel visual del Modo Progreso (habilidades desbloqueables visibles en tiempo real)
   const progSlot = document.getElementById('progress-mode-slot');
@@ -3229,6 +3320,10 @@ function renderGameModals() {
   }
 
   if (st.winner) {
+    if (app.victoryRevealAt && Date.now() < app.victoryRevealAt) {
+      modalRoot.innerHTML = '';
+      return;
+    }
     const wt = COLOR_THEMES[st.winner];
     const wStats = st.stats?.[st.winner] || { stepsMoved: 0, captures: 0, deaths: 0, portalsUsed: 0, sixesRolled: 0 };
     const winnerName = st.playerNames[st.winner];
@@ -3841,6 +3936,8 @@ function renderController() {
   document.getElementById('c-portal-no')?.addEventListener('click', () => dispatchAction('portalDecision', { usePortal: false }));
   document.getElementById('c-entry-yes')?.addEventListener('click', () => dispatchAction('entryDecision', { enterMeta: true }));
   document.getElementById('c-entry-no')?.addEventListener('click', () => dispatchAction('entryDecision', { enterMeta: false }));
+
+  scheduleAutoSingleMove(isMyTurn);
 
   document.getElementById('btn-shake-toggle')?.addEventListener('click', async () => {
     if (!app.shakeEnabled) {

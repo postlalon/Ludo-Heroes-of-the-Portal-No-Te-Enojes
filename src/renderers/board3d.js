@@ -206,6 +206,8 @@ export class Board3DRenderer {
     this.pointer = new THREE.Vector2();
     this.pendingPaths = new Map();
     this.delayedMoves = new Map();
+    this.victorySuction = null;
+    this.pendingVictorySuctionDelay = null;
     this.turnGlowMat = null;
     this.turnRimLight = null;
 
@@ -823,8 +825,70 @@ export class Board3DRenderer {
     this.delayedMoves.set(pawnId, delaySec);
   }
 
+  queueVictoryPortalSuction(delaySec = 0) {
+    this.pendingVictorySuctionDelay = Math.max(0, Number(delaySec) || 0);
+  }
+
+  startVictoryPortalSuction(state, delaySec = 0) {
+    if (!state?.pawns) return false;
+    const targets = state.pawns.filter(
+      (p) => p.state !== 'base' && !p.finished && p.state !== 'finished'
+    );
+    if (targets.length === 0) return false;
+
+    let anyAssigned = false;
+    for (const pawn of targets) {
+      const entry = this.pawnMeshes.get(pawn.id);
+      if (!entry) continue;
+      const sx = entry.mesh.position.x;
+      const sz = entry.mesh.position.z;
+      const startRadius = Math.hypot(sx, sz);
+      const startAngle = Math.atan2(sz, sx);
+      const stagger = Math.min(0.32, (startRadius / 9) * 0.22);
+
+      entry.suction = {
+        elapsed: -(delaySec + stagger),
+        duration: 1.25,
+        startRadius,
+        startAngle,
+        done: false,
+      };
+      entry.pathQueue = [];
+      entry.moveDelay = 0;
+      entry.moveProgress = 1;
+      entry.isPortalWarp = false;
+
+      const halo = entry.mesh.getObjectByName('movableHalo');
+      if (halo) halo.visible = false;
+      const nameSprite = entry.mesh.getObjectByName('charNameSprite');
+      if (nameSprite) nameSprite.visible = false;
+      anyAssigned = true;
+    }
+
+    if (!anyAssigned) return false;
+    this.victorySuction = {
+      elapsed: -delaySec,
+      duration: 1.65,
+      active: true,
+    };
+    return true;
+  }
+
   renderState(state, canInteract = true) {
     if (!state) return;
+
+    if (!state.winner && (this.victorySuction || this.pendingVictorySuctionDelay !== null)) {
+      this.victorySuction = null;
+      this.pendingVictorySuctionDelay = null;
+      for (const entry of this.pawnMeshes.values()) {
+        entry.suction = null;
+        entry.mesh.visible = true;
+        entry.mesh.scale.setScalar(1);
+        entry.mesh.rotation.set(0, 0, 0);
+      }
+      if (this.nexusRing) this.nexusRing.scale.setScalar(1);
+      if (this.nexusOuterRing) this.nexusOuterRing.scale.setScalar(1);
+    }
 
     this.movableIds = new Set(canInteract ? state.movablePawnIds || [] : []);
     const visiblePawns = state.pawns.filter((p) => !p.finished && p.state !== 'finished');
@@ -884,7 +948,7 @@ export class Board3DRenderer {
           miniatureSlot: null,
         };
         this.pawnMeshes.set(pawn.id, entry);
-      } else {
+      } else if (!entry.suction) {
         const queued = this.pendingPaths.get(pawn.id);
         const delaySec = this.delayedMoves.get(pawn.id) || 0;
         if (delaySec > 0) this.delayedMoves.delete(pawn.id);
@@ -942,7 +1006,13 @@ export class Board3DRenderer {
       const modelId = getPawnModelId(state.playerModels, pawn.color, pawn.index);
       this.ensurePawnNameSprite(entry, pawn, charName, modelId === 'classic');
       const nameSprite = entry.mesh.getObjectByName('charNameSprite');
-      if (nameSprite) nameSprite.visible = this.movableIds.has(pawn.id);
+      if (nameSprite) nameSprite.visible = this.movableIds.has(pawn.id) && !entry.suction;
+    }
+
+    if (state.winner && this.pendingVictorySuctionDelay !== null && !this.victorySuction) {
+      const delaySec = this.pendingVictorySuctionDelay;
+      this.pendingVictorySuctionDelay = null;
+      this.startVictoryPortalSuction(state, delaySec);
     }
 
     for (const [id, entry] of this.pawnMeshes.entries()) {
@@ -1114,13 +1184,39 @@ export class Board3DRenderer {
       this.startRunes.forEach((r, i) => {
         r.material.opacity = 0.45 + Math.sin(t * 2.6 + i) * 0.25;
       });
-      if (this.nexusCrystal) {
-        this.nexusCrystal.rotation.y = t * 1.1;
-        this.nexusCrystal.rotation.x = Math.sin(t * 0.8) * 0.25;
-        this.nexusCrystal.position.y = 1.45 + Math.sin(t * 2.2) * 0.16;
+      if (this.victorySuction?.active) {
+        this.victorySuction.elapsed += dt;
+        const { elapsed, duration } = this.victorySuction;
+        if (elapsed >= 0 && elapsed <= duration) {
+          const vp = elapsed / duration;
+          const surge = Math.sin(vp * Math.PI);
+          if (this.nexusCrystal) {
+            this.nexusCrystal.rotation.y += dt * (3 + surge * 10);
+            this.nexusCrystal.rotation.x = Math.sin(t * 2.5) * 0.3;
+            this.nexusCrystal.position.y = 1.45 + surge * 0.45;
+          }
+          if (this.nexusRing) {
+            this.nexusRing.rotation.z += dt * (4 + surge * 10);
+            this.nexusRing.scale.setScalar(1 + surge * 0.55);
+          }
+          if (this.nexusOuterRing) {
+            this.nexusOuterRing.rotation.z -= dt * (3.5 + surge * 9);
+            this.nexusOuterRing.scale.setScalar(1 + surge * 0.55);
+          }
+        } else if (elapsed > duration) {
+          this.victorySuction.active = false;
+          if (this.nexusRing) this.nexusRing.scale.setScalar(1);
+          if (this.nexusOuterRing) this.nexusOuterRing.scale.setScalar(1);
+        }
+      } else {
+        if (this.nexusCrystal) {
+          this.nexusCrystal.rotation.y = t * 1.1;
+          this.nexusCrystal.rotation.x = Math.sin(t * 0.8) * 0.25;
+          this.nexusCrystal.position.y = 1.45 + Math.sin(t * 2.2) * 0.16;
+        }
+        if (this.nexusRing) this.nexusRing.rotation.z = -t * 1.2;
+        if (this.nexusOuterRing) this.nexusOuterRing.rotation.z = t * 0.9;
       }
-      if (this.nexusRing) this.nexusRing.rotation.z = -t * 1.2;
-      if (this.nexusOuterRing) this.nexusOuterRing.rotation.z = t * 0.9;
 
       // Animar rayos de energía y partículas elementales en las 4 metas
       for (const b of this.energyBeams) {
@@ -1148,8 +1244,42 @@ export class Board3DRenderer {
         }
       });
 
-      // Animar fichas (salto casilla por casilla si tiene pathQueue)
+      // Animar fichas (salto casilla por casilla si tiene pathQueue, o succión al portal central en victoria)
       for (const [id, entry] of this.pawnMeshes.entries()) {
+        if (entry.suction) {
+          if (entry.suction.done) {
+            entry.mesh.visible = false;
+            continue;
+          }
+          entry.suction.elapsed += dt;
+          if (entry.suction.elapsed < 0) continue;
+
+          const u = Math.min(1, entry.suction.elapsed / entry.suction.duration);
+          const easeIn = Math.pow(u, 1.85);
+          const r = entry.suction.startRadius * (1 - easeIn);
+          const theta = entry.suction.startAngle + easeIn * Math.PI * 3.2;
+          const sx = Math.cos(theta) * r;
+          const sz = Math.sin(theta) * r;
+          let sy;
+          if (u < 0.65) {
+            sy = 0.05 + Math.sin((u / 0.65) * Math.PI * 0.5) * 1.15;
+          } else {
+            const v = (u - 0.65) / 0.35;
+            sy = 1.2 * (1 - v * v) - 0.48 * v;
+          }
+          const sc = u < 0.55 ? 1 - u * 0.25 : Math.max(0.001, (1 - (u - 0.55) / 0.45) * 0.86);
+
+          entry.mesh.position.set(sx, sy, sz);
+          entry.mesh.scale.setScalar(sc);
+          entry.mesh.rotation.y = u * Math.PI * 7.5;
+          entry.mesh.rotation.x = Math.sin(u * Math.PI) * 0.65;
+
+          if (u >= 1) {
+            entry.suction.done = true;
+            entry.mesh.visible = false;
+          }
+          continue;
+        }
         const isMovable = this.movableIds.has(id);
         const gyro = entry.mesh.getObjectByName('gyroRing');
         if (gyro) {
@@ -1513,6 +1643,8 @@ export class Board3DRenderer {
 
   destroy() {
     this.pause();
+    this.victorySuction = null;
+    this.pendingVictorySuctionDelay = null;
     if (this.resizeRaf) cancelAnimationFrame(this.resizeRaf);
     window.removeEventListener('resize', this.onResize);
     window.removeEventListener('orientationchange', this.onResize);

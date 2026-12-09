@@ -4644,3 +4644,59 @@ Adaptado a CSS puro para Héroes del Portal
     font-size: 0.7rem;
   }
 }
+
+/* --- SUCCIÓN DEL PORTAL CENTRAL EN VICTORIA (MODO 2D) --- */
+.b2d-pawn.is-portal-sucked {
+  transition: none !important;
+  z-index: 60;
+  pointer-events: none;
+  filter: drop-shadow(0 0 12px rgba(139, 92, 246, 0.92));
+}
+
+.b2d-victory-vortex {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 24%;
+  height: 24%;
+  transform: translate(-50%, -50%) scale(0.4);
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 55;
+  opacity: 0;
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.95) 0%,
+    rgba(56, 189, 248, 0.85) 28%,
+    rgba(139, 92, 246, 0.72) 56%,
+    rgba(241, 196, 15, 0.35) 76%,
+    transparent 92%
+  );
+  box-shadow:
+    0 0 36px rgba(139, 92, 246, 0.85),
+    0 0 64px rgba(34, 211, 238, 0.55);
+  transition: opacity 0.25s ease, transform 0.35s ease;
+}
+
+.b2d-victory-vortex.active {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1.18);
+  animation: b2dVortexPulse 0.9s linear infinite;
+}
+
+.b2d-victory-vortex.fade-out {
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.2);
+}
+
+@keyframes b2dVortexPulse {
+  0% { transform: translate(-50%, -50%) scale(1.08) rotate(0deg); }
+  50% { transform: translate(-50%, -50%) scale(1.26) rotate(180deg); }
+  100% { transform: translate(-50%, -50%) scale(1.08) rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .b2d-victory-vortex {
+    display: none;
+  }
+}
