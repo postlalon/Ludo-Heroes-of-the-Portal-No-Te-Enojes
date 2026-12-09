@@ -58,7 +58,7 @@ export class Board2DRenderer {
   startVictoryPortalSuction(state, delayMs = 0) {
     if (!state?.pawns || !this.root) return false;
     const targets = state.pawns.filter(
-      (p) => p.state !== 'base' && !p.finished && p.state !== 'finished'
+      (p) => p.color !== state.winner && p.state !== 'base' && !p.finished && p.state !== 'finished'
     );
     if (targets.length === 0) return false;
 

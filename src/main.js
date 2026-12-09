@@ -672,7 +672,9 @@ function handleEventsAudioAndFX(events = []) {
     } else if (ev.type === 'winner') {
       const suctionKey = `${app.room?.matchId || app.gameState?.localSaveId || 'local'}-${ev.winner}-${app.gameState?.turnNumber || 0}`;
       const hasBoardPawns = Boolean(
-        app.gameState?.pawns?.some((p) => p.state !== 'base' && !p.finished && p.state !== 'finished')
+        app.gameState?.pawns?.some(
+          (p) => p.color !== ev.winner && p.state !== 'base' && !p.finished && p.state !== 'finished'
+        )
       );
       const reducedMotion =
         typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;

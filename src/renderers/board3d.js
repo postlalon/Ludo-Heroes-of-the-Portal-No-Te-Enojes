@@ -832,7 +832,7 @@ export class Board3DRenderer {
   startVictoryPortalSuction(state, delaySec = 0) {
     if (!state?.pawns) return false;
     const targets = state.pawns.filter(
-      (p) => p.state !== 'base' && !p.finished && p.state !== 'finished'
+      (p) => p.color !== state.winner && p.state !== 'base' && !p.finished && p.state !== 'finished'
     );
     if (targets.length === 0) return false;
 
