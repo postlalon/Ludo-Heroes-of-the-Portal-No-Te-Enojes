@@ -32,13 +32,10 @@ Olvídate de los tableros aburridos y estáticos. **Héroes del Portal - No Te E
 
 ---
 
-## ✨ Novedades v2.3: Salas Públicas, Pausa / Reanudación entre Sesiones y Más
+## ✨ Novedades v2.3: Salas Públicas y Pausa para Otra Sesión
 
-- **🌐 Salas Públicas y Privadas en Tiempo Real:** crea salas **privadas** (accesibles solo por código/QR) o **públicas** listadas en vivo dentro del nuevo sub-apartado **Salas Públicas** en *Online*, con filtros (*Todas*, *En espera*, *En curso*). Además, al entrar a una partida ya empezada puedes **elegir tu color libre** en ese momento.
-- **⏸️ Pausa en Vivo y Guardar para Otra Sesión (Local y Online):** pausa cualquier partida con el botón `⏸` o pulsa **Guardar para después** para continuarla en otra sesión aunque pasen días. Todas tus partidas guardadas aparecen directamente en **Inicio → Reanudar partida**; en **Online** se abre primero una **Sala de Reanudación** privada por código/QR para que tus amigos entren, elijan color o pasen a Bot antes de continuar.
-- **👑 Traspaso de Anfitrión y Alerta de Parámetros:** si el anfitrión sale de la sala, el rol pasa automáticamente al siguiente jugador conectado; además, si alguien modifica los usos de una habilidad por encima, por debajo o a infinito (`∞`), aparece una **alerta roja** para el anfitrión.
-- **💰 Modo Codicia Online, Notificaciones y Revancha:** define el valor por ficha de forma manual en salas Online; al terminar la partida el ganador puede enviar su banco y cuenta/CLABE a los perdedores con el monto exacto a transferir, botón de **Copiar** y solicitud de **Revancha** directo desde la campana de **Notificaciones** en Inicio.
-- **🧠 IA de Portales, Nombres 3D y Vórtice de Victoria:** los bots priorizan avanzar hacia la meta en lugar de devolverse por portales hacia atrás, en Modo 3D las fichas muestran el **nombre de su personaje**, y al ganar un jugador el **portal central succiona en espiral las fichas rivales** que quedaron en el tablero (sin tocar las de base ni las del ganador).
+- **🌐 Salas Públicas y Privadas:** crea salas privadas por código o salas públicas visibles en tiempo real dentro de *Online → Salas Públicas*, con filtros de estado y opción de elegir color al unirte a una partida en curso.
+- **⏸️ Pausar y Guardar Partidas para Otra Sesión (Local y Online):** pausa una partida en cualquier momento con el botón `⏸` o guárdala con **Guardar para después** para retomarla más tarde desde **Inicio → Reanudar partida** (en Online se reactiva mediante una Sala de Reanudación privada con código/QR).
 
 <div align="center">
   <table>
@@ -63,7 +60,7 @@ Olvídate de los tableros aburridos y estáticos. **Héroes del Portal - No Te E
 
 ---
 
-## 🗿 Novedades v2.1: 35+ Personajes 3D Personalizables por Ficha
+## 🗿 Novedades v2.2: 35+ Personajes 3D Personalizables por Ficha
 
 Ahora cada jugador puede elegir **miniaturas 3D reales** (optimizadas en `.glb` y cargadas bajo demanda) para jugar sobre el tablero 3D con Three.js:
 
@@ -181,7 +178,7 @@ Convierte la sala de tu casa en una consola de mesa sin comprar controles extra.
 | Característica | Detalle |
 | :--- | :--- |
 | 🧊 **Cambio Instantáneo 2D ↔ 3D** | Alterna en plena partida con un botón (o tecla `3`) entre 2D y **Three.js 3D** con cámara Isométrica, Cenital y Cinemática. |
-| 🌐 **Multijugador Online, Salas Públicas y Pausa** | Salas **Públicas o Privadas** sincronizadas con Socket.IO, selección libre de colores, traspaso de anfitrión, **Pausa / Guardar para después** entre sesiones y cambio en vivo entre Humano y Bot IA. |
+| 🌐 **Multijugador Online, Salas Públicas y Pausa** | Salas **Públicas o Privadas** sincronizadas con Socket.IO, **Pausa / Guardar para después** entre sesiones y cambio en vivo entre Humano y Bot IA. |
 | 🎵 **Audio RPG Estilo Zelda / FF** | Melodía relajada de ocarina en el menú y efectos sintetizados para dados, portales, capturas, escudos y victoria. |
 | 🌍 **10 Idiomas + PWA Instalable** | Español, English, 日本語, Deutsch, Français, Português, Русский, 中文, Italiano y 한국어. Instalable sin tiendas de apps. |
 
